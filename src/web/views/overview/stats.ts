@@ -62,7 +62,14 @@ export interface OverviewStats {
 }
 
 const TOP = 10;
+const DAY_MS = 86_400_000;
 const PREDICATE_LABEL = new Map(PREDICATES.map((p) => [p.name, p.label]));
+
+/** Days since the frontmatter `updated`, counted as the server's stale check does: whole UTC days at model build time. */
+function daysSinceUpdated(page: Page, builtAt: number): number | null {
+  const updated = page.updated ? Date.parse(`${page.updated}T00:00:00Z`) : Number.NaN;
+  return Number.isNaN(updated) || Number.isNaN(builtAt) ? null : Math.max(0, Math.floor((builtAt - updated) / DAY_MS));
+}
 
 function median(values: number[]): number {
   if (!values.length) return 0;
@@ -139,9 +146,11 @@ export function computeStats(derived: Derived): OverviewStats {
 
   // Same scope as the stale check: archived pages (index: false) are exempt.
   const activeLike = pages.filter((p) => p.indexed && p.status !== null && STALE_STATUSES.includes(p.status));
+  // The badge is the server's stale verdict and the days follow its rule (frontmatter
+  // `updated` only, no git fallback), so a row never shows more days than the badge allows.
+  const builtAt = Date.parse(model.generatedAt);
   const aged = activeLike.flatMap((page) => {
-    const age = derived.ageDays(page);
-    // The stale badge is the server's health verdict, so both views always agree.
+    const age = daysSinceUpdated(page, builtAt);
     return age === null ? [] : [{ page, value: age, flagged: derived.healthOf.get(page.id)?.some((i) => i.check === 'stale') ?? false }];
   });
   const untouched = [...aged].sort((a, b) => b.value - a.value || a.page.id.localeCompare(b.page.id)).slice(0, TOP);
