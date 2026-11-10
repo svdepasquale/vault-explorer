@@ -49,8 +49,6 @@ export interface CheckGroup {
   /** Worst severity among the group's issues (hot-budget varies with the data). */
   severity: Severity;
   issues: HealthIssue[];
-  /** Distinct pages the issues belong to. */
-  pages: number;
 }
 
 function distinctPages(issues: readonly HealthIssue[]): number {
@@ -74,7 +72,6 @@ export function groupByCheck(issues: readonly HealthIssue[]): CheckGroup[] {
       check,
       severity: list.reduce<Severity>((worst, i) => (SEVERITY_RANK[i.severity] < SEVERITY_RANK[worst] ? i.severity : worst), 'info'),
       issues: list,
-      pages: distinctPages(list),
     }))
     .sort(
       (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || order(a.check) - order(b.check) || a.check.localeCompare(b.check),

@@ -57,7 +57,6 @@ export interface OverviewStats {
   largest: PageMetric[];
   oversized: number;
   untouched: PageMetric[];
-  staleCount: number;
   activeLike: number;
 }
 
@@ -185,7 +184,6 @@ export function computeStats(derived: Derived): OverviewStats {
     largest,
     oversized: sized.filter((p) => p.bytes > OVERSIZED_BYTES).length,
     untouched,
-    staleCount: aged.filter((m) => m.flagged).length,
     activeLike: activeLike.length,
   };
 }
