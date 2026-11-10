@@ -1,7 +1,9 @@
 /*
  * Design tokens. Values come from the data-viz reference palette (validated
  * with its contrast/CVD checker): surfaces, ink, chart chrome, the categorical
- * slots used for page kinds, the blue sequential ramp and the status scale.
+ * slots used for page kinds and the status scale. The blue sequential and
+ * freshness ramps are only read from script (WebGL, Plot), so they live in
+ * palette.ts alone.
  * Dark values are selected steps, not an automatic inversion.
  *
  * Page kinds on the graph are an all-pairs form (any two nodes can touch), so
@@ -30,17 +32,9 @@
   --kind-profile: #008300;
   --kind-other: #898781;
 
-  --seq-100: #cde2fb;
-  --seq-300: #6da7ec;
-  --seq-450: #2a78d6;
-  --seq-600: #184f95;
-  --seq-700: #0d366b;
-
   --status-good: #0ca30c;
   --status-warning: #fab219;
-  --status-serious: #ec835a;
   --status-critical: #d03b3b;
-  --success-text: #006300;
 
   --focus: #2a78d6;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 28px rgba(0, 0, 0, 0.08);
@@ -69,7 +63,6 @@
     --kind-runbook: #d55181;
     --kind-profile: #008300;
     --kind-other: #898781;
-    --success-text: #0ca30c;
     --focus: #3987e5;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
   }
@@ -93,7 +86,6 @@
   --kind-runbook: #d55181;
   --kind-profile: #008300;
   --kind-other: #898781;
-  --success-text: #0ca30c;
   --focus: #3987e5;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.45);
 }

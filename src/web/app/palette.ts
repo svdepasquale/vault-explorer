@@ -1,4 +1,4 @@
-import type { PageKind, Severity } from '../../shared/model.ts';
+import type { PageKind } from '../../shared/model.ts';
 
 /** Concrete colors for canvas/WebGL (sigma) and Plot; mirrors styles/tokens.css. */
 export type ThemeName = 'light' | 'dark';
@@ -101,20 +101,6 @@ export const PALETTES: Record<ThemeName, Palette> = {
   },
 };
 
-/** Kinds that carry their own hue; the rest share the gray "other" slot. */
-export const COLORED_KINDS: readonly PageKind[] = ['entity', 'source', 'runbook', 'profile'];
-
-export function severityColor(p: Palette, severity: Severity): string {
-  return severity === 'error' ? p.status.critical : severity === 'warning' ? p.status.warning : p.ink3;
-}
-
-/** t in [0, 1] → step of the sequential ramp (0 = near zero, 1 = most). */
-export function sequentialColor(p: Palette, t: number): string {
-  const steps = p.sequential;
-  const i = Math.round(Math.min(1, Math.max(0, t)) * (steps.length - 1));
-  return steps[i] ?? steps[0] ?? '#888888';
-}
-
 /** Freshness buckets by days since the last update, stale → fresh, matching `Palette.freshness`. */
 export const FRESHNESS_BUCKETS: readonly { label: string; maxDays: number }[] = [
   { label: 'older than 90 days', maxDays: Number.POSITIVE_INFINITY },
@@ -123,9 +109,8 @@ export const FRESHNESS_BUCKETS: readonly { label: string; maxDays: number }[] = 
   { label: 'last 7 days', maxDays: 7 },
 ];
 
+/** Index of the freshest bucket whose limit `days` is within. */
 export function freshnessBucket(days: number): number {
-  if (days <= 7) return 3;
-  if (days <= 30) return 2;
-  if (days <= 90) return 1;
+  for (let i = FRESHNESS_BUCKETS.length - 1; i > 0; i--) if (days <= (FRESHNESS_BUCKETS[i]?.maxDays ?? 0)) return i;
   return 0;
 }
