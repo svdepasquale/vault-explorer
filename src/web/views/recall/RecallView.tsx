@@ -39,7 +39,7 @@ function ErrorBox({ run, onRetry }: { run: RecallRun; onRetry: () => void }) {
   const [copied, setCopied] = useState(false);
   const failure = run.error;
   if (!failure) return null;
-  const copy = errorCopy(failure.code);
+  const copy = errorCopy(failure.code, run.vault);
   const command = copy.command;
   const copyCommand = (): void => {
     if (!command) return;

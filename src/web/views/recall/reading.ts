@@ -172,17 +172,35 @@ export function graphRanks(candidates: readonly RecallCandidate[], pageById: Rea
 export interface ErrorCopy {
   title: string;
   hint: string;
-  /** A command to run in the vault folder, when there is an obvious fix. */
+  /** A command that fixes it, when there is an obvious one. */
   command?: string;
 }
 
-export function errorCopy(code: string): ErrorCopy {
+const ENGINE_NOTE =
+  'The command finds the scripts the way the explorer finds retrieve.py: VAULT_ENGINE, else the vault-engine checkout next to the vault. A vault that still carries its own scripts/ runs them from the vault folder instead.';
+
+/**
+ * Run maintenance scripts from the engine checkout the server would use for retrieve.py.
+ * Its scripts find the vault through WIKI_VAULT, not the working directory.
+ */
+function engineCommand(vault: string, ...scripts: string[]): string {
+  const root = vault.replace(/\/+$/, '');
+  const nextToVault = `${root.slice(0, root.lastIndexOf('/'))}/vault-engine`;
+  const run = scripts.map((s) => `python3 scripts/${s}`).join(' && ');
+  return `cd "\${VAULT_ENGINE:-${nextToVault.replace(/[\\"$`]/g, '\\$&')}}" && export WIKI_VAULT=${shellQuote(root)} && ${run}`;
+}
+
+function shellQuote(text: string): string {
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`;
+}
+
+export function errorCopy(code: string, vault: string): ErrorCopy {
   switch (code) {
     case 'not-provisioned':
       return {
         title: 'The retrieval index is not built',
-        hint: 'retrieve.py found no BM25 index or no chunks in this vault. Build them from the vault folder with the index refresh, then run the query again.',
-        command: 'python3 scripts/contextual-prefix.py --all && python3 scripts/bm25-index.py build',
+        hint: `retrieve.py found no BM25 index or no chunks in this vault. Build them with the index refresh, then run the query again. ${ENGINE_NOTE}`,
+        command: engineCommand(vault, 'contextual-prefix.py --all', 'bm25-index.py build'),
       };
     case 'unsupported':
       return {
@@ -192,8 +210,8 @@ export function errorCopy(code: string): ErrorCopy {
     case 'timeout':
       return {
         title: 'Retrieval took too long',
-        hint: 'retrieve.py did not answer in time. Usually many new chunks were waiting to be embedded; pre-embed them once from the vault folder, then retry.',
-        command: 'python3 scripts/rerank.py --embed-all',
+        hint: `retrieve.py did not answer in time. Usually many new chunks were waiting to be embedded; pre-embed them once, then retry. ${ENGINE_NOTE}`,
+        command: engineCommand(vault, 'rerank.py --embed-all'),
       };
     case 'failed':
       return {
