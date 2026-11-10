@@ -35,7 +35,7 @@ vault (wiki/**.md + git) → src/core (parse) → VaultModel (src/shared) → sr
 - **sigma does not see container resizes** (the page panel opening): `Sigma2D` resizes it from a `ResizeObserver`.
 - ForceAtlas2 in **LinLog** mode on content pages only; navigation pages (`index`, `_index`, `hot`, `log`, `overview`) link to everything and are placed afterwards at their neighbours' centroid. Hidden by default.
 - **A hash-only navigation does not reload the page**: after `npm run build`, reload explicitly to see the new bundle.
-- `git log -p` prints a tab after file names containing spaces (`+++ b/a b.md\t`); link dates recorded under an old path are re-keyed through renames (`followRenames`).
+- `git log -p` prints a tab after file names containing spaces (`+++ b/a b.md\t`); link dates follow a page through renames via the lineages in `readLinkHistory` (`src/core/git.ts`).
 - `3d-force-graph`: `zoomToFit` needs the warm-up done; positions are seeded from the 2D layout so the first frame is already close to the final shape.
 - **Galaxy look = bloom through the EffectComposer**: the render pass clears its (linear) target with the clear color left converted for the screen by the last pass, so the background comes out gray; the galaxy sets `scene.background` instead. The last pass must be an `OutputPass` (sRGB), and composer targets need `samples` for antialiasing. Labels there are CSS2D (HTML), or the bloom blurs them; their layer stacks with z-index, hence `isolation: isolate` on `.graph-canvas-3d`.
 - **StrictMode mounts `Graph3D` twice in dev**: the teardown resets the membership key, or the second instance never gets `graphData()` and the 3D view stays empty.
