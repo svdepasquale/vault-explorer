@@ -94,7 +94,15 @@ export default function OverviewView() {
   const statusRows = useMemo(() => counted(derived?.statuses ?? []), [derived]);
   const tagRows = useMemo(() => counted((derived?.tags ?? []).slice(0, TOP_TAGS)), [derived]);
   const predicateRows = useMemo<PredicateRow[]>(
-    () => (stats?.predicates ?? []).map((stat) => ({ key: stat.name, label: stat.label, value: stat.total, flagged: stat.oneSided, stat })),
+    () =>
+      (stats?.predicates ?? []).map((stat) => ({
+        key: stat.name,
+        label: stat.label,
+        value: stat.total,
+        // A predicate outside the schema is flagged whole, as Health does.
+        flagged: stat.known ? stat.oneSided : stat.total,
+        stat,
+      })),
     [stats],
   );
 
@@ -256,7 +264,7 @@ export default function OverviewView() {
             </h2>
             <ChartCard
               title="By predicate"
-              subtitle={`${formatNumber(stats.relations)} relations · ${formatNumber(stats.noInverse)} use a predicate without inverse, complete with one declaration`}
+              subtitle={`${formatNumber(stats.relations)} relations · ${formatNumber(stats.noInverse)} use a predicate without inverse, complete with one declaration${stats.unknownPredicates ? ` · ${formatNumber(stats.unknownPredicates)} use a predicate outside the schema` : ''}`}
               legend={
                 predicateRows.length > 0 && (
                   <ul className="overview-legend" aria-label="Legend">
@@ -269,6 +277,13 @@ export default function OverviewView() {
                       <SeverityBadge severity="warning" compact />
                       One-sided: the inverse is missing
                     </li>
+                    {stats.unknownPredicates > 0 && (
+                      <li>
+                        <span className="overview-swatch" style={{ background: palette.status.warning }} aria-hidden="true" />
+                        <SeverityBadge severity="warning" compact />
+                        Outside the schema: see the Health view
+                      </li>
+                    )}
                   </ul>
                 )
               }
@@ -277,7 +292,7 @@ export default function OverviewView() {
                   <HBarChart
                     rows={predicateRows}
                     fill={palette.typedEdge}
-                    ariaLabel="Typed relations by predicate, one-sided share in the warning color"
+                    ariaLabel="Typed relations by predicate, one-sided share and predicates outside the schema in the warning color"
                     tooltip={(row) => <PredicateTip row={row} />}
                     onPick={(row) => {
                       if (row.stat.known) showPredicate(row.stat);

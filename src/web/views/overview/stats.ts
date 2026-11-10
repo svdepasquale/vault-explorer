@@ -125,8 +125,9 @@ export function computeStats(derived: Derived): OverviewStats {
   let noInverse = 0;
   let unknownPredicates = 0;
   for (const r of model.relations) {
+    // An unknown predicate has no inverse either, but it is a health warning, not a complete relation.
     if (!r.known) unknownPredicates++;
-    if (!r.hasInverse) noInverse++;
+    else if (!r.hasInverse) noInverse++;
     else if (!isOneSided(r)) twoSided++;
     else oneSided++;
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derive } from '../../src/web/app/derived.ts';
 import { computeStats } from '../../src/web/views/overview/stats.ts';
-import { webModel, webPage } from './model.ts';
+import { relation, webModel, webPage } from './model.ts';
 
 describe('longest untouched', () => {
   it('counts days as the stale check does, from frontmatter updated only', () => {
@@ -20,5 +20,20 @@ describe('longest untouched', () => {
       ['entities/stale', 100, true],
       ['entities/edge', 60, false],
     ]);
+  });
+});
+
+describe('relation counts', () => {
+  it('keeps predicates outside the schema out of the complete ones', () => {
+    const model = webModel({
+      pages: [webPage('entities/a'), webPage('entities/b')],
+      relations: [
+        relation('entities/a', 'part_of', 'entities/b', null),
+        relation('entities/a', 'hostd_on', 'entities/b', null, { known: false, hasInverse: false }),
+      ],
+    });
+    const stats = computeStats(derive(model));
+    expect(stats.noInverse).toBe(1);
+    expect(stats.unknownPredicates).toBe(1);
   });
 });
