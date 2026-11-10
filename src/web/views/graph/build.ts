@@ -24,6 +24,11 @@ export interface EdgeAttrs {
   asymmetric: boolean;
   /** Epoch ms when the pair first got connected (git), else when its younger page was born. */
   since: number | null;
+  /** Same rule, for the typed relations only and for each predicate (time travel gates them apart from body links). */
+  typedSince: number | null;
+  predicateSince: Record<string, number | null>;
+  /** Same rule, for the body and `related:` links only. */
+  bodySince: number | null;
   weight: number;
   size: number;
   color: string;
@@ -67,7 +72,8 @@ export function buildGraph(derived: Derived): VaultGraph {
     relations: Relation[];
     body: number;
     related: boolean;
-    since: number | null;
+    bodySince: number | null;
+    predicateSince: Map<string, number | null>;
   }
   const pairs = new Map<string, Pair>();
   const pairOf = (x: string, y: string): Pair => {
@@ -75,26 +81,25 @@ export function buildGraph(derived: Derived): VaultGraph {
     const key = `${a}\u0000${b}`;
     let pair = pairs.get(key);
     if (!pair) {
-      pair = { a, b, relations: [], body: 0, related: false, since: null };
+      pair = { a, b, relations: [], body: 0, related: false, bodySince: null, predicateSince: new Map() };
       pairs.set(key, pair);
     }
     return pair;
   };
-  const earliest = (pair: Pair, iso: string | null): void => {
-    if (!iso) return;
-    const t = Date.parse(iso);
-    if (!Number.isNaN(t) && (pair.since === null || t < pair.since)) pair.since = t;
+  const earliest = (current: number | null, iso: string | null): number | null => {
+    const t = iso ? Date.parse(iso) : Number.NaN;
+    return Number.isNaN(t) || (current !== null && current <= t) ? current : t;
   };
   for (const l of derived.model.links) {
     const pair = pairOf(l.source, l.target);
     pair.body += l.body;
     pair.related ||= l.related;
-    earliest(pair, l.since);
+    pair.bodySince = earliest(pair.bodySince, l.since);
   }
   for (const r of derived.model.relations) {
     const pair = pairOf(r.from, r.to);
     pair.relations.push(r);
-    earliest(pair, r.since);
+    pair.predicateSince.set(r.predicate, earliest(pair.predicateSince.get(r.predicate) ?? null, r.since));
   }
 
   for (const pair of pairs.values()) {
@@ -102,20 +107,27 @@ export function buildGraph(derived: Derived): VaultGraph {
     const first = pair.relations[0];
     const [source, target] = first ? [first.from, first.to] : [pair.a, pair.b];
     const typed = pair.relations.length > 0;
-    let since = pair.since;
-    if (since === null) {
-      const pa = derived.pageById.get(pair.a);
-      const pb = derived.pageById.get(pair.b);
-      const born = [pa && derived.bornAt(pa), pb && derived.bornAt(pb)].filter((t): t is number => typeof t === 'number');
-      since = born.length ? Math.max(...born) : null;
-    }
+    const pa = derived.pageById.get(pair.a);
+    const pb = derived.pageById.get(pair.b);
+    const born = [pa && derived.bornAt(pa), pb && derived.bornAt(pb)].filter((t): t is number => typeof t === 'number');
+    // Without a git date, a link counts from the day its younger page was born.
+    const orBorn = (t: number | null): number | null => t ?? (born.length ? Math.max(...born) : null);
+    const predicateSince: Record<string, number | null> = {};
+    for (const [predicate, t] of pair.predicateSince) predicateSince[predicate] = orBorn(t);
+    const dated = Object.values(predicateSince).filter((t): t is number => t !== null);
+    const typedSince = dated.length ? Math.min(...dated) : null;
+    const bodySince = pair.body > 0 || pair.related ? orBorn(pair.bodySince) : null;
+    const since = typedSince === null ? bodySince : bodySince === null ? typedSince : Math.min(typedSince, bodySince);
     graph.addEdgeWithKey(`${pair.a}\u0000${pair.b}`, source, target, {
       relations: pair.relations,
-      predicates: [...new Set(pair.relations.map((r) => r.predicate))],
+      predicates: [...pair.predicateSince.keys()],
       body: pair.body,
       related: pair.related,
       asymmetric: pair.relations.some(isOneSided),
       since,
+      typedSince,
+      predicateSince,
+      bodySince,
       weight: (typed ? 2 : 0) + Math.log2(1 + pair.body) + (pair.related ? 0.5 : 0),
       size: typed ? 1.6 : 0.6 + 0.25 * Math.log2(1 + pair.body),
       color: '#888888',

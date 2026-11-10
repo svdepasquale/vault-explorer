@@ -42,11 +42,16 @@ export function baseColor(page: Page, ctx: StyleContext): string {
   return palette.kind[page.kind];
 }
 
+/** Which halves of an edge are drawn; under time travel the relations and the body links each count from their own date. */
 export function edgeVisibility(attrs: EdgeAttrs, settings: GraphSettings, time: number | null): { typed: boolean; body: boolean } {
-  if (time !== null && attrs.since !== null && attrs.since > time) return { typed: false, body: false };
+  const existed = (since: number | null | undefined): boolean => time === null || since == null || since <= time;
   const typed =
-    settings.showRelations && attrs.relations.length > 0 && (!settings.predicate || attrs.predicates.includes(settings.predicate));
-  const body = settings.showBodyLinks && !settings.predicate && (attrs.body > 0 || attrs.related);
+    settings.showRelations &&
+    attrs.relations.length > 0 &&
+    (settings.predicate
+      ? attrs.predicates.includes(settings.predicate) && existed(attrs.predicateSince[settings.predicate])
+      : existed(attrs.typedSince));
+  const body = settings.showBodyLinks && !settings.predicate && (attrs.body > 0 || attrs.related) && existed(attrs.bodySince);
   return { typed, body };
 }
 
