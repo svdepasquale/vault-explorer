@@ -86,6 +86,17 @@ describe('readLinkList', () => {
     expect(readLinkList(data['related'])).toEqual(['alpha']);
     expect(readLinkList([[['beta']], '[[gamma]]'])).toEqual(['beta', 'gamma']);
   });
+
+  it('parses the alias and anchor of an unquoted [[x|y]] or [[x#h]] like the quoted form', () => {
+    const { data } = readFrontmatter(
+      '---\nrelations:\n  hosted_on: [[alpha|Alpha]]\n  depends_on: "[[alpha|Alpha]]"\nrelated: [[beta#Setup]]\n---\n',
+    );
+    expect(readRelations(data['relations'])).toEqual([
+      { predicate: 'hosted_on', raw: 'alpha' },
+      { predicate: 'depends_on', raw: 'alpha' },
+    ]);
+    expect(readLinkList(data['related'])).toEqual(['beta']);
+  });
 });
 
 describe('readRelations', () => {

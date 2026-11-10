@@ -13,10 +13,13 @@ export interface DeclaredRelation {
 
 /**
  * Read every target of a list-of-wikilinks frontmatter value (`relations` values, `related`).
- * YAML reads an unquoted `[[x]]` as a nested list (`[["x"]]`), so nesting is flattened first.
+ * YAML reads an unquoted `[[x]]` as a nested list (`[["x"]]`): a string found inside a nested
+ * list is the link's inner text, so it is wrapped back into `[[...]]` to parse its alias/anchor.
  */
 export function readLinkList(value: unknown): string[] {
-  const items: unknown[] = Array.isArray(value) ? value.flat(Number.POSITIVE_INFINITY) : [value];
+  const items: unknown[] = Array.isArray(value)
+    ? value.flatMap((v) => (Array.isArray(v) ? v.flat(Number.POSITIVE_INFINITY).map((s) => (typeof s === 'string' ? `[[${s}]]` : s)) : [v]))
+    : [value];
   const out: string[] = [];
   for (const item of items) {
     if (typeof item !== 'string') continue;
