@@ -7,7 +7,7 @@ If you discover a security vulnerability in vault-explorer, please **do not** op
 Instead, report it privately via one of:
 
 - GitHub Security Advisories: [create a private advisory](https://github.com/svdepasquale/vault-explorer/security/advisories/new)
-- Email: `silvio.depasquale@pm.me`
+- Email: `silvio@depasquale.dev`
 
 Please include:
 
