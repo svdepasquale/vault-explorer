@@ -4,18 +4,9 @@ import { TopBar } from '../components/TopBar.tsx';
 import { VaultPicker } from '../components/VaultPicker.tsx';
 import { VIEW_COMPONENTS } from '../views/registry.ts';
 import { subscribeModelVersions } from './api.ts';
-import { isViewId, useStore, type ViewId } from './store.ts';
+import { hashUpdate, parseHash } from './route.ts';
+import { useStore } from './store.ts';
 import { useThemeAttribute } from './theme.ts';
-
-function parseHash(hash: string): { view: ViewId; page: string | null } {
-  const m = /^#\/([a-z]+)(?:\?(.*))?$/.exec(hash);
-  const view = m?.[1] && isViewId(m[1]) ? m[1] : 'graph';
-  return { view, page: new URLSearchParams(m?.[2] ?? '').get('page') };
-}
-
-function toHash(view: ViewId, page: string | null): string {
-  return `#/${view}${page ? `?page=${encodeURIComponent(page)}` : ''}`;
-}
 
 /** Keep view + selected page in the URL hash, so back/forward and reloads work. */
 function useHashRoute(): void {
@@ -36,9 +27,15 @@ function useHashRoute(): void {
     };
   }, []);
 
+  // Read the store, not this render's values: on mount the effect above has just set the
+  // state from the hash, and this render still holds the defaults (a deep link would push
+  // a stray `#/graph` entry before itself).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view and selected are the triggers; the values come from the store
   useEffect(() => {
-    const next = toHash(view, selected);
-    if (window.location.hash !== next) window.history.pushState(null, '', next);
+    const state = useStore.getState();
+    const update = hashUpdate(window.location.hash, state.view, state.selected);
+    if (update?.mode === 'push') window.history.pushState(null, '', update.hash);
+    else if (update) window.history.replaceState(null, '', update.hash);
   }, [view, selected]);
 }
 
