@@ -97,11 +97,10 @@ describe('stripCode', () => {
     expect(stripCode(text)).toBe(text);
   });
 
-  // BUG (src/core/markdown.ts:31): a line that starts with three backticks is
-  // always taken as a fence opener. CommonMark (and markdown-it, which renders
-  // the page in the SPA) reads "```x```" on one line as an inline code span —
-  // a backtick fence's info string cannot contain backticks — so the links on
-  // the following lines are real, but stripCode blanks them until the next ```.
+  // Regression guard: CommonMark (and markdown-it, which renders the page in
+  // the SPA) reads "```x```" on one line as an inline code span — a backtick
+  // fence's info string cannot contain backticks — so the links on the
+  // following lines are real and must not be blanked as if a fence opened.
   it('treats a one-line ```code``` span as inline code, not as a fence', () => {
     expect(targets('```[[a]]```\n[[b]]')).toEqual(['b']);
   });
@@ -138,9 +137,9 @@ describe('readSections', () => {
     expect(readSections('# Only a title\n- an item')).toEqual([]);
   });
 
-  // BUG (src/core/markdown.ts:80): items are matched on the code-stripped line,
-  // so an item whose whole text is inline code ("- `npm test`") is blanked to
-  // "-  " and dropped from the section (and from the hot.md summary).
+  // Regression guard: items must be matched on the fence-blanked line, not the
+  // code-stripped one, or an item whose whole text is inline code
+  // ("- `npm test`") is blanked to "-  " and dropped from the section.
   it('keeps an item whose whole text is inline code', () => {
     expect(readSections('## Commands\n- `npm test`')).toEqual([{ title: 'Commands', items: [{ text: '`npm test`' }] }]);
   });

@@ -381,16 +381,15 @@ describe('buildVaultModel — fixture vault with git history', () => {
     expect(relation('meta/broken-yaml', 'part_of', 'entities/alpha')?.since).toBe(C5);
   });
 
-  it('has a link and a relation from beta to gamma (precondition of the two dating bugs below)', () => {
+  it('has a link and a relation from beta to gamma (precondition of the two dating tests below)', () => {
     expect(link('entities/beta', 'sources/gamma')).toMatchObject({ body: 1 });
     expect(relation('entities/beta', 'depends_on', 'sources/gamma')).toBeDefined();
   });
 
-  // BUG (src/core/git.ts:159-161 + src/core/model.ts:288-297): readLinkHistory
-  // keys first-seen dates by the page path AT THE TIME of each commit, and
-  // datePairs looks them up by today's page id. Links written on beta while it
-  // was still beta-draft are never re-added after the (pure) rename, so they
-  // get since = null instead of C1, although foldHistory follows the rename.
+  // Regression guard: link history must follow renames. Links written on beta
+  // while it was still beta-draft are never re-added after the (pure) rename,
+  // so dating them by the page path at each commit alone would give
+  // since = null instead of C1. readLinkHistory follows the page's lineage.
   it('dates a link written before its page was renamed (Link.since)', () => {
     expect(link('entities/beta', 'sources/gamma')?.since).toBe(C1);
   });
@@ -490,10 +489,10 @@ describe('buildVaultModel — link dates for page paths with spaces', () => {
     expect(model.commits[0]?.changes).toContainEqual({ status: 'A', id: 'entities/with space' });
   });
 
-  // BUG (src/core/git.ts:159-161): git appends a TAB to the `+++ b/<path>`
-  // header when the path contains a space (measured with git 2.55:
-  // "+++ b/entities/with space.md\t"), so `/\.md$/i` fails, `page` stays null
-  // and no link or relation on such a page is ever dated.
+  // Regression guard: git appends a TAB to the `+++ b/<path>` header when the
+  // path contains a space (measured with git 2.55:
+  // "+++ b/entities/with space.md\t"); the diff reader must strip it, or no
+  // link or relation on such a page is ever dated.
   it('dates a link on a page whose path has a space', () => {
     expect(link('entities/with space', 'entities/alpha')?.since).toBe(C1);
   });

@@ -193,10 +193,10 @@ describe('POST guards', () => {
     expect(selected).toEqual([]);
   });
 
-  // WEAKNESS (src/server/http.ts:111): the media-type check is a substring
-  // match, so `text/plain; charset=application/json` — a CORS-safelisted
-  // content type, sent without preflight — passes it. In browsers the Origin
-  // check above still refuses the request; this layer alone does not.
+  // Regression guard: the media-type check compares the type before `;`
+  // exactly. A substring match would let `text/plain; charset=application/json`
+  // — a CORS-safelisted content type, sent without preflight — through, leaving
+  // the Origin check above as the only layer that refuses it.
   it('refuses text/plain even when a parameter names application/json (415)', async () => {
     const reply = await post('/api/vault', { 'content-type': 'text/plain; charset=application/json' }, '{"path":"/x"}');
     expect(reply.status).toBe(415);
