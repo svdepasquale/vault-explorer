@@ -23,15 +23,18 @@ interface PredicateRow extends BarDatum {
 const TOP_TAGS = 20;
 const EMPHASIS_HINT = 'Click to highlight on the graph';
 
+// A recall lens left from another view would paint over the emphasis these hand-offs set.
 function emphasize(field: EmphasisField, value: string): void {
-  const { updateGraph, setView, setTimeCursor } = useStore.getState();
+  const { updateGraph, setView, setTimeCursor, setHighlight } = useStore.getState();
   updateGraph({ colorBy: 'emphasis', emphasis: { field, value } });
+  setHighlight(null);
   setTimeCursor(null);
   setView('graph');
 }
 
 function showPredicate(stat: PredicateStat): void {
-  const { updateGraph, setView, setTimeCursor } = useStore.getState();
+  const { updateGraph, setView, setTimeCursor, setHighlight } = useStore.getState();
+  setHighlight(null);
   setTimeCursor(null);
   // When the predicate has one-sided relations, also paint them, as this chart does.
   updateGraph({ predicate: stat.name, showRelations: true, ...(stat.oneSided > 0 ? { showAsymmetric: true } : {}) });
