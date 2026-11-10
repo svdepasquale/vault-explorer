@@ -1,4 +1,4 @@
-import type { Commit, HealthIssue, Link, Page, Relation, VaultModel } from '../../shared/model.ts';
+import type { Commit, CommitChange, HealthIssue, Link, Page, Relation, VaultModel } from '../../shared/model.ts';
 import { calendarDaysSince } from './dates.ts';
 import { useStore } from './store.ts';
 
@@ -112,6 +112,19 @@ export function derive(model: VaultModel): Derived {
   };
   cache = { model, derived };
   return derived;
+}
+
+/**
+ * The page's own change in each of its commits (newest first). Its history runs back
+ * through renames, so older commits list it under the id it had then.
+ */
+export function pageChanges(commits: Commit[], id: string): (CommitChange | undefined)[] {
+  let current = id;
+  return commits.map((c) => {
+    const change = c.changes.find((ch) => ch.id === current);
+    if (change?.status === 'R' && change.from) current = change.from;
+    return change;
+  });
 }
 
 /** The derived indexes of the loaded model, or null before a vault is loaded. */

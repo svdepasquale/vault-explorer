@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { HEALTH_CHECKS, isOneSided, PREDICATES, type Page, type Relation } from '../../shared/model.ts';
 import { api } from '../app/api.ts';
-import { useDerived, type Derived } from '../app/derived.ts';
+import { pageChanges, useDerived, type Derived } from '../app/derived.ts';
 import { commitUrl, daysAgo, formatBytes, formatDate, formatNumber, plural, shortLabel } from '../app/format.ts';
 import { useStore } from '../app/store.ts';
 import { KindBadge } from './KindBadge.tsx';
@@ -216,14 +216,15 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
 function History({ page, derived }: { page: Page; derived: Derived }) {
   const [all, setAll] = useState(false);
   const commits = useMemo(() => derived.commitsOf(page).reverse(), [derived, page]);
+  const changes = useMemo(() => pageChanges(commits, page.id), [commits, page.id]);
   const shown = all ? commits : commits.slice(0, 40);
   if (!commits.length) return <p className="panel-muted panel-body">No git history for this page.</p>;
   const remote = derived.model.vault.remote;
   return (
     <div className="panel-body">
       <ol className="history">
-        {shown.map((c) => {
-          const change = c.changes.find((ch) => ch.id === page.id || ch.from === page.id) ?? c.changes[0];
+        {shown.map((c, i) => {
+          const change = changes[i];
           const url = commitUrl(remote, c.hash);
           return (
             <li key={c.hash}>
