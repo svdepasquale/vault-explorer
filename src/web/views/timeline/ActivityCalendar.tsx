@@ -6,7 +6,7 @@ import type { Palette } from '../../app/palette.ts';
 import { PlotFigure } from '../../components/PlotFigure.tsx';
 import { hasField } from './chart.ts';
 import { activityBuckets, bucketLabel, bucketOf, formatWeekday, type DayCell, type TimelineData } from './data.ts';
-import { useWidth } from './useWidth.ts';
+import { useWidth } from '../../app/useWidth.ts';
 
 const MARGIN = { top: 22, right: 2, bottom: 2, left: 34 };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

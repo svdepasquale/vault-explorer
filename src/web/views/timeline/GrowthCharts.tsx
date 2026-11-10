@@ -15,7 +15,7 @@ import {
   type LinkPoint,
   type TimelineData,
 } from './data.ts';
-import { useWidth } from './useWidth.ts';
+import { useWidth } from '../../app/useWidth.ts';
 
 const PAGES_HEIGHT = 230;
 const LINKS_HEIGHT = 150;

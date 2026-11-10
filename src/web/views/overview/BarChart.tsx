@@ -1,8 +1,9 @@
 import * as Plot from '@observablehq/plot';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatNumber } from '../../app/format.ts';
 import type { Palette } from '../../app/palette.ts';
 import { usePalette } from '../../app/theme.ts';
+import { useWidth } from '../../app/useWidth.ts';
 import { PlotFigure } from '../../components/PlotFigure.tsx';
 
 export interface BarDatum {
@@ -40,22 +41,6 @@ function fitText(text: string, max: number): string {
     else hi = mid - 1;
   }
   return `${text.slice(0, lo).trimEnd()}…`;
-}
-
-/** Content width of an element, tracked with a ResizeObserver. */
-function useElementWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(Math.floor(el.clientWidth));
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(Math.floor(entry.contentRect.width));
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
 }
 
 function barOptions(rows: BarDatum[], width: number, fill: string, palette: Palette, ariaLabel: string): Plot.PlotOptions {
@@ -156,8 +141,7 @@ export function HBarChart<T extends BarDatum>({
   onPick?: (row: T) => void;
 }) {
   const palette = usePalette();
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const width = useElementWidth(wrapRef);
+  const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<Hover<T> | null>(null);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -190,7 +174,7 @@ export function HBarChart<T extends BarDatum>({
       el.removeEventListener('input', onInput);
       el.removeEventListener('pointerleave', onLeave);
     };
-  }, []);
+  }, [wrapRef]);
 
   const options = useMemo(
     () => (width > 0 && rows.length ? barOptions(rows, width, fill, palette, ariaLabel) : null),

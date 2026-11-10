@@ -7,7 +7,7 @@ import { useStore } from '../../app/store.ts';
 import { PlotFigure } from '../../components/PlotFigure.tsx';
 import { dayMarker, groupColor } from './chart.ts';
 import { dayStart, formatDay, GROUP_LABELS, GROUPS, monthTickLabel, monthTicks, type Lifeline, type TimelineData } from './data.ts';
-import { useWidth } from './useWidth.ts';
+import { useWidth } from '../../app/useWidth.ts';
 
 const ROW = 14;
 const PAD = 4;
