@@ -1,4 +1,5 @@
 import {
+  HOT_WARNING_SHARE,
   OVERSIZED_BYTES,
   isOneSided,
   STALE_DAYS,
@@ -176,7 +177,7 @@ export function computeHealth(input: HealthInput): HealthIssue[] {
     }
   }
 
-  if (hot && hot.bytes > hot.budget * 0.9) {
+  if (hot && hot.bytes > hot.budget * HOT_WARNING_SHARE) {
     issues.push({
       check: 'hot-budget',
       severity: hot.bytes > hot.budget ? 'error' : 'warning',
