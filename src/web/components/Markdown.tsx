@@ -92,6 +92,7 @@ export function PageMarkdown({ id }: { id: string }) {
     const cached = contentCache.get(key);
     if (cached !== undefined) {
       setSource(cached);
+      setError(null);
       return;
     }
     setSource(null);
