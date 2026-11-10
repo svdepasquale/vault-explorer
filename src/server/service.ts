@@ -25,7 +25,11 @@ export class VaultService {
   model: VaultModel | null = null;
   error: string | null = null;
   building = false;
-  version = 0;
+  /**
+   * Seeded from the clock so a restarted process never reuses a version an open
+   * tab already holds (the tab compares versions and keys page bodies by them).
+   */
+  version = Date.now();
   config: AppConfig;
 
   private watchers: FSWatcher[] = [];
