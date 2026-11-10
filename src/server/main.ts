@@ -84,8 +84,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  const port = Number(values.port ?? process.env['VAULT_EXPLORER_PORT'] ?? DEFAULT_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Invalid port: ${values.port}`);
+  const envPort = process.env['VAULT_EXPLORER_PORT'];
+  const rawPort = values.port ?? envPort ?? String(DEFAULT_PORT);
+  const port = Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    const source = values.port !== undefined ? '--port' : envPort !== undefined ? '$VAULT_EXPLORER_PORT' : 'default';
+    throw new Error(`Invalid port ${JSON.stringify(rawPort)} (from ${source})`);
+  }
   const shouldOpen = values.open && !values.dev;
   const url = `http://127.0.0.1:${port}/`;
 
