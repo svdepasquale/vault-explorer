@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isOneSided } from '../src/shared/model.ts';
+import { readFrontmatter } from '../src/core/frontmatter.ts';
 import { canonicalize, predicateDef, readLinkList, readRelations } from '../src/core/relations.ts';
 import { PREDICATES } from '../src/shared/model.ts';
 
@@ -78,9 +79,28 @@ describe('readLinkList', () => {
   it('ignores same-page anchors', () => {
     expect(readLinkList(['[[#Heading]]'])).toEqual([]);
   });
+
+  it('reads unquoted [[x]], which YAML parses as nested lists', () => {
+    const { data } = readFrontmatter('---\nrelated: [[alpha]]\n---\n');
+    expect(data['related']).toEqual([['alpha']]);
+    expect(readLinkList(data['related'])).toEqual(['alpha']);
+    expect(readLinkList([[['beta']], '[[gamma]]'])).toEqual(['beta', 'gamma']);
+  });
 });
 
 describe('readRelations', () => {
+  it('keeps unquoted wikilink targets, inline and in block lists', () => {
+    const { data, error } = readFrontmatter(
+      '---\nrelations:\n  hosted_on: [[beta]]\n  depends_on:\n    - [[gamma]]\n    - "[[delta]]"\n---\n',
+    );
+    expect(error).toBeNull();
+    expect(readRelations(data['relations'])).toEqual([
+      { predicate: 'hosted_on', raw: 'beta' },
+      { predicate: 'depends_on', raw: 'gamma' },
+      { predicate: 'depends_on', raw: 'delta' },
+    ]);
+  });
+
   it('flattens a relations: map into predicate/target pairs', () => {
     expect(readRelations({ hosted_on: '[[beta]]', depends_on: ['[[gamma]]', '[[delta|D]]'] })).toEqual([
       { predicate: 'hosted_on', raw: 'beta' },
