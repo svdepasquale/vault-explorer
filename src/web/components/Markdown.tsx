@@ -118,20 +118,23 @@ export function PageMarkdown({ id }: { id: string }) {
   const html = useMemo(() => (md && source !== null ? md.render(source) : ''), [md, source]);
 
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
-    const link = (e.target as HTMLElement).closest('a.wikilink[data-page]');
+    const link = (e.target as HTMLElement).closest('a');
     if (!link) return;
+    const page = link.matches('.wikilink[data-page]') ? link.getAttribute('data-page') : null;
+    // External links open in a new tab. Any other href (`#anchor`, `notes/x.md`) would
+    // replace the app's hash route or load a path the server answers with the SPA shell.
+    if (!page && /^(https?|mailto):/i.test(link.getAttribute('href') ?? '')) return;
     e.preventDefault();
-    const page = link.getAttribute('data-page');
     if (page) select(page);
   };
 
   if (error) return <p className="panel-error">{error}</p>;
   if (source === null) return <p className="panel-muted">Loading…</p>;
   // Safe: markdown-it runs with html:false, so page text is escaped before it reaches the DOM.
-  // The click handler only delegates for the wikilink anchors inside, which are focusable.
+  // The click handler only delegates for the anchors inside, which are focusable.
   return (
     // biome-ignore lint/security/noDangerouslySetInnerHtml: markdown-it output with html:false (escaped)
-    // biome-ignore lint/a11y/noStaticElementInteractions: delegated clicks for the focusable wikilink anchors inside
+    // biome-ignore lint/a11y/noStaticElementInteractions: delegated clicks for the focusable anchors inside
     // biome-ignore lint/a11y/useKeyWithClickEvents: the anchors handle Enter themselves; this only routes the click
     <div className="markdown" onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />
   );
