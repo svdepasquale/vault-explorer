@@ -69,6 +69,21 @@ describe('stripCode', () => {
     expect(targets('   ```\n[[a]]\n   ```\n[[b]]')).toEqual(['b']);
   });
 
+  it('blanks a fence indented four or more columns, as in a nested list item', () => {
+    const text = '- step\n  1. check:\n\n     ```bash\n     if [[ -f /etc/x ]]; then echo ok; fi\n     ```\n\n  2. see [[after]]';
+    expect(targets(text)).toEqual(['after']);
+  });
+
+  it('closes an indented fence only with a closer at most three columns deeper than its opener', () => {
+    // Inside a column-0 fence, a quoted indented ``` is content, not a closer.
+    expect(targets('```md\n    ```\n[[quoted]]\n```\n[[after]]')).toEqual(['after']);
+    expect(targets('    ```\n[[a]]\n       ```\n[[b]]')).toEqual(['b']);
+  });
+
+  it('leaves 4-space indented paragraphs alone (list continuations carry real links)', () => {
+    expect(targets('- item\n\n    continued with [[alpha]]')).toEqual(['alpha']);
+  });
+
   it('blanks everything after an unclosed fence', () => {
     expect(targets('[[a]]\n```\n[[b]]\n[[c]]')).toEqual(['a']);
   });

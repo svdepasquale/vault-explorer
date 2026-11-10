@@ -13,23 +13,27 @@ export function extractWikilinks(text: string): WikilinkRef[] {
   return out;
 }
 
-/** Blank fenced code blocks (``` and ~~~), keeping line structure. */
+/**
+ * Blank fenced code blocks (``` and ~~~), keeping line structure. The opener may
+ * be indented any amount (a fence nested in a list item sits 4+ columns in); the
+ * closer may be indented at most three columns more than its opener.
+ */
 export function blankFences(markdown: string): string {
   const lines = markdown.split('\n');
-  let fence: { char: string; length: number } | null = null;
+  let fence: { char: string; length: number; indent: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
     if (fence) {
-      const close = new RegExp(`^\\s{0,3}${fence.char === '`' ? '`' : '~'}{${fence.length},}\\s*$`);
+      const close = new RegExp(`^\\s{0,${fence.indent + 3}}${fence.char === '`' ? '`' : '~'}{${fence.length},}\\s*$`);
       if (close.test(line)) fence = null;
       lines[i] = '';
       continue;
     }
     // CommonMark: the info string of a backtick fence cannot contain backticks,
     // so a one-line ```code``` is an inline span, not a fence.
-    const open = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    if (open?.[1] && !(open[1][0] === '`' && (open[2] ?? '').includes('`'))) {
-      fence = { char: open[1][0] ?? '`', length: open[1].length };
+    const open = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (open?.[2] && !(open[2][0] === '`' && (open[3] ?? '').includes('`'))) {
+      fence = { char: open[2][0] ?? '`', length: open[2].length, indent: open[1]?.length ?? 0 };
       lines[i] = '';
     }
   }
