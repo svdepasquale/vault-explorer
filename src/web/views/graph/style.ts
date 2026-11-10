@@ -13,6 +13,8 @@ export interface StyleContext {
   highlight: Highlight | null;
   palette: Palette;
   hovered: string | null;
+  /** The focus (hovered, else selected) page and the pages joined to it by a drawn edge. */
+  near: Set<string>;
   /** Epoch ms of the time-travel cursor, or null for "now". */
   time: number | null;
   visible: Set<string>;
@@ -96,6 +98,31 @@ export function computeVisible(
   return visible;
 }
 
+/** The focus page and its neighbours through edges drawn under the filters and the time cursor. */
+export function focusNeighbors(
+  graph: VaultGraph,
+  focus: string | null,
+  visible: Set<string>,
+  settings: GraphSettings,
+  time: number | null,
+): Set<string> {
+  const near = new Set<string>();
+  if (!focus || !visible.has(focus) || !graph.hasNode(focus)) return near;
+  near.add(focus);
+  graph.forEachEdge(focus, (_edge, attrs, source, target) => {
+    const other = source === focus ? target : source;
+    if (!visible.has(other)) return;
+    const v = edgeVisibility(attrs, settings, time);
+    if (v.typed || v.body) near.add(other);
+  });
+  return near;
+}
+
+/** A renderer's style context: the view's shared one plus its own hover. */
+export function withHover(graph: VaultGraph, ctx: Omit<StyleContext, 'hovered' | 'near'>, hovered: string | null): StyleContext {
+  return { ...ctx, hovered, near: focusNeighbors(graph, hovered ?? ctx.selected, ctx.visible, ctx.settings, ctx.time) };
+}
+
 export interface NodeLook {
   color: string;
   /** Show the label regardless of zoom. */
@@ -124,8 +151,7 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
       look.z = 0;
     }
   } else if (focus && ctx.visible.has(focus)) {
-    const near = page.id === focus || ctx.derived.neighbors.get(focus)?.has(page.id);
-    if (near) {
+    if (ctx.near.has(page.id)) {
       look.forceLabel = true;
       look.z = 2;
     } else {

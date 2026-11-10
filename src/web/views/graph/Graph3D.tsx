@@ -24,7 +24,7 @@ import type { Palette } from '../../app/palette.ts';
 import { type GraphSettings, useStore } from '../../app/store.ts';
 import type { EdgeAttrs, Positions, VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
-import { edgeColor, edgeVisibility, nodeLook, type StyleContext } from './style.ts';
+import { edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface Node3D {
   id: string;
@@ -222,7 +222,7 @@ export interface Graph3DProps {
   /** Fixed for the component's lifetime: the parent remounts it (key) to switch. */
   look: GraphSettings['look'];
   graph: VaultGraph;
-  ctx: Omit<StyleContext, 'hovered'>;
+  ctx: Omit<StyleContext, 'hovered' | 'near'>;
   positions: Positions;
   onReady: (api: { fit: () => void } | null) => void;
 }
@@ -243,8 +243,9 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
   const flightRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const styleRef = useRef<StyleContext>({ ...ctx, hovered });
-  styleRef.current = { ...ctx, hovered };
+  const rendered = withHover(graph, ctx, hovered);
+  const styleRef = useRef<StyleContext>(rendered);
+  styleRef.current = rendered;
   const galaxy = look === 'galaxy';
 
   // A node's current look and label, shared by both renderings.

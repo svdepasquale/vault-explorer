@@ -6,7 +6,7 @@ import type { Palette } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import type { EdgeAttrs, NodeAttrs, Positions, VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
-import { edgeColor, edgeVisibility, nodeLook, type StyleContext } from './style.ts';
+import { edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface LabelData {
   x: number;
@@ -60,7 +60,7 @@ const DOUBLE_CLICK_MS = 300;
 
 export interface Sigma2DProps {
   graph: VaultGraph;
-  ctx: Omit<StyleContext, 'hovered'>;
+  ctx: Omit<StyleContext, 'hovered' | 'near'>;
   positions: Positions;
   onPositionsChange: () => void;
   layoutTick: number;
@@ -76,8 +76,9 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
   const graphRef = useRef<VaultGraph>(graph);
   const [hovered, setHovered] = useState<string | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
-  const styleRef = useRef<StyleContext>({ ...ctx, hovered });
-  styleRef.current = { ...ctx, hovered };
+  const rendered = withHover(graph, ctx, hovered);
+  const styleRef = useRef<StyleContext>(rendered);
+  styleRef.current = rendered;
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const positionsRef = useRef({ positions, onPositionsChange });
   positionsRef.current = { positions, onPositionsChange };

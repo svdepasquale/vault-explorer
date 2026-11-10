@@ -56,7 +56,7 @@ export default function GraphView() {
     [graph, derived, settings, selected, time],
   );
 
-  const ctx = useMemo<Omit<StyleContext, 'hovered'> | null>(
+  const ctx = useMemo<Omit<StyleContext, 'hovered' | 'near'> | null>(
     () => (derived ? { derived, settings, selected, highlight, palette, time, visible } : null),
     [derived, settings, selected, highlight, palette, time, visible],
   );
