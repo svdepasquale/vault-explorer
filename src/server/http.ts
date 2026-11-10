@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, normalize, relative, sep } from 'node:path';
 import { readFrontmatter } from '../core/frontmatter.ts';
 import { VaultError } from '../core/model.ts';
 import type { ApiError, PageContentResponse, StatusResponse } from '../shared/model.ts';
@@ -221,7 +221,9 @@ export function createHandler(options: HandlerOptions): (req: IncomingMessage, r
     const headers: Record<string, string | number> = {
       'content-type': type,
       'content-length': data.length,
-      'cache-control': target.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+      // Decided inside the static root: a checkout under any folder named "assets"
+      // must not make index.html immutable.
+      'cache-control': relative(root, target).startsWith(`assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
     };
     if (type.startsWith('text/html')) headers['content-security-policy'] = CSP;
     res.writeHead(200, headers);

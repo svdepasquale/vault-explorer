@@ -265,6 +265,37 @@ describe('static file serving', () => {
     expect(reply.headers['cache-control']).toContain('immutable');
   });
 
+  it('serves the shell as no-cache even when the static root sits under a folder named assets', async () => {
+    const nested = join(root, 'assets/checkout/static');
+    await write(join(nested, 'index.html'), '<!doctype html><title>nested shell</title>\n');
+    await write(join(nested, 'assets/app.js'), 'console.log("app");\n');
+    let nestedPort = 0;
+    const nestedServer = createServer(
+      createHandler({
+        service: service as unknown as VaultService,
+        appVersion: '0.0.0-test',
+        port: () => nestedPort,
+        staticDir: nested,
+        devMiddleware: null,
+      }),
+    );
+    await new Promise<void>((resolve) => nestedServer.listen(0, '127.0.0.1', resolve));
+    nestedPort = (nestedServer.address() as AddressInfo).port;
+    const mainPort = port;
+    port = nestedPort;
+    try {
+      const shell = await send('/');
+      expect(shell.body).toContain('nested shell');
+      expect(shell.headers['cache-control']).toBe('no-cache');
+      expect((await send('/graph/some/view')).headers['cache-control']).toBe('no-cache');
+      expect((await send('/assets/app.js')).headers['cache-control']).toContain('immutable');
+    } finally {
+      port = mainPort;
+      nestedServer.closeAllConnections();
+      await new Promise<void>((resolve) => nestedServer.close(() => resolve()));
+    }
+  });
+
   it('falls back to the SPA shell for client-side routes', async () => {
     const reply = await send('/graph/some/view');
     expect(reply.status).toBe(200);
