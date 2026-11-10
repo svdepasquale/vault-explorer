@@ -1,20 +1,19 @@
-import { HEALTH_CHECKS, type HotSummary } from '../../../shared/model.ts';
+import { HEALTH_CHECKS, HOT_WARNING_SHARE, type HotSummary } from '../../../shared/model.ts';
 import { formatDate, formatNumber } from '../../app/format.ts';
 import { usePalette } from '../../app/theme.ts';
 import { PageLink } from '../../components/PageLink.tsx';
 import { SeverityBadge } from '../../components/SeverityBadge.tsx';
 
-/** Same thresholds as the hot-budget check in core/health.ts: warning above 90%, error above 100%. */
-const WARN_RATIO = 0.9;
+const WARN_PERCENT = `${Math.round(HOT_WARNING_SHARE * 100)}%`;
 
 type BudgetState = 'ok' | 'near' | 'over';
 
 export function budgetState(bytes: number, budget: number): BudgetState {
   if (bytes > budget) return 'over';
-  return bytes > budget * WARN_RATIO ? 'near' : 'ok';
+  return bytes > budget * HOT_WARNING_SHARE ? 'near' : 'ok';
 }
 
-/** hot.md size against its byte budget: accent fill below 90%, then the warning / critical status. */
+/** hot.md size against its byte budget: accent fill below the warning share, then the warning / critical status. */
 export function HotMeter({ hot }: { hot: HotSummary | null }) {
   const palette = usePalette();
   const info = HEALTH_CHECKS['hot-budget'];
@@ -37,7 +36,7 @@ export function HotMeter({ hot }: { hot: HotSummary | null }) {
   const max = Math.max(budget, bytes, 1);
   const at = (value: number): string => `${Math.min(100, (value / max) * 100)}%`;
   const fill = state === 'over' ? palette.status.critical : state === 'near' ? palette.status.warning : palette.accent;
-  // The track is a near-zero step of the fill's ramp; status fills cover 90%+ of the bar, so neutral there.
+  // The track is a near-zero step of the fill's ramp; status fills cover most of the bar, so neutral there.
   const track = state === 'ok' ? (palette.sequential[0] ?? palette.grid) : palette.grid;
   const gap = Math.abs(budget - bytes);
 
@@ -66,18 +65,18 @@ export function HotMeter({ hot }: { hot: HotSummary | null }) {
       >
         <div className="health-meter-track" style={{ background: track }}>
           <div className="health-meter-fill" style={{ width: at(bytes), background: fill }} />
-          {state !== 'over' && <span className="health-meter-mark" style={{ left: at(budget * WARN_RATIO) }} />}
+          {state !== 'over' && <span className="health-meter-mark" style={{ left: at(budget * HOT_WARNING_SHARE) }} />}
           <span className="health-meter-mark health-meter-budget" style={{ left: at(budget) }} />
         </div>
         <div className="health-meter-scale" aria-hidden="true">
           <span className="health-meter-zero">0</span>
-          {state !== 'over' && <span style={{ left: at(budget * WARN_RATIO) }}>90%</span>}
+          {state !== 'over' && <span style={{ left: at(budget * HOT_WARNING_SHARE) }}>{WARN_PERCENT}</span>}
           <span style={{ left: at(budget) }}>{state === 'over' ? 'budget' : '100%'}</span>
         </div>
       </div>
       <p className="health-hot-status">
         {state === 'ok' && `Within budget, ${formatNumber(gap)} B of headroom.`}
-        {state === 'near' && `Above 90% of the budget, ${formatNumber(gap)} B of headroom left.`}
+        {state === 'near' && `Above ${WARN_PERCENT} of the budget, ${formatNumber(gap)} B of headroom left.`}
         {state === 'over' && `Over budget by ${formatNumber(gap)} B.`}
       </p>
       <p className="health-note">

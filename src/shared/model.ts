@@ -59,6 +59,8 @@ export const STALE_STATUSES: readonly string[] = ['active', 'developing', 'plann
 export const OVERSIZED_BYTES = 24 * 1024;
 /** Same threshold as the SessionStart hook (`wiki-hot-cache.sh`). */
 export const HOT_BUDGET_BYTES = 7168;
+/** hot.md above this share of its budget is a warning (above the whole budget, an error). */
+export const HOT_WARNING_SHARE = 0.9;
 
 export interface PageGit {
   /** ISO date-time of the first commit touching the page, renames followed. */

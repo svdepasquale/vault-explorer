@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   HEALTH_CHECKS,
   HOT_BUDGET_BYTES,
+  HOT_WARNING_SHARE,
   KIND_DESCRIPTIONS,
   OVERSIZED_BYTES,
   PREDICATES,
@@ -37,7 +38,7 @@ function Thresholds() {
         </li>
         <li>
           <strong>{HEALTH_CHECKS['hot-budget'].label}</strong>: {formatNumber(HOT_BUDGET_BYTES)} B, the same threshold as the SessionStart
-          hook that injects hot.md; warning above 90%, error above 100%.
+          hook that injects hot.md; warning above {Math.round(HOT_WARNING_SHARE * 100)}%, error above 100%.
         </li>
         <li>
           <strong>{HEALTH_CHECKS.orphan.label}</strong>: no body link, <code>related:</code> entry or typed relation reaches the page except

@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react';
 import { calendarDaysSince } from '../../app/dates.ts';
-import { KIND_LABELS, type HotSummary } from '../../../shared/model.ts';
+import { HOT_WARNING_SHARE, KIND_LABELS, type HotSummary } from '../../../shared/model.ts';
 import { daysAgo, formatBytes, formatDate, formatNumber } from '../../app/format.ts';
 import { KindDot } from '../../components/KindBadge.tsx';
 import { PageLink } from '../../components/PageLink.tsx';
 import { SeverityBadge } from '../../components/SeverityBadge.tsx';
 import type { OverviewStats } from './stats.ts';
-
-/** Same thresholds as the hot-budget health check: warning above 90%, error above 100%. */
-const HOT_WARNING_SHARE = 0.9;
 
 function Tile({
   label,
@@ -60,7 +57,7 @@ function HotTile({ hot }: { hot: HotSummary | null }) {
         <span
           className="overview-meter-tick"
           style={{ left: `${HOT_WARNING_SHARE * 100}%` }}
-          title="Warning threshold: 90% of the budget"
+          title={`Warning threshold: ${Math.round(HOT_WARNING_SHARE * 100)}% of the budget`}
         />
       </div>
       <p>
