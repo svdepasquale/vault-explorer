@@ -251,7 +251,7 @@ export interface VaultInfo {
   head: string | null;
   capabilities: {
     git: boolean;
-    /** `scripts/retrieve.py` exists, so the recall lens can run. */
+    /** A `retrieve.py` was found (`VAULT_ENGINE`, a `vault-engine` checkout next to the vault, or the vault's `scripts/`), so the recall lens can run. */
     recall: boolean;
   };
 }
