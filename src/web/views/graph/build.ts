@@ -217,6 +217,11 @@ export function layoutGraph(graph: VaultGraph, previous: Positions, options: { f
     graph.mergeNodeAttributes(node, { x, y });
     previous.set(node, { x, y });
   });
+
+  // Positions are only remembered for pages on the graph: a page that is gone
+  // (deleted, or renamed away in the middle of a checkout) is dropped and, when it
+  // comes back, is placed next to its neighbours like any other new page.
+  for (const id of [...previous.keys()]) if (!graph.hasNode(id)) previous.delete(id);
 }
 
 const POSITIONS_KEY = 'vault-explorer.positions:';
