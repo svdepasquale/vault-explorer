@@ -15,6 +15,8 @@ export interface StrategyInfo {
   label: string;
   /** Embedding models that reranked, display names. */
   models: string[];
+  /** A cross-encoder rescored the shortlist on top of the models (rerank.py's WIKI_CE). */
+  crossEncoder: boolean;
   /** Why the rerank did not run (degraded / bm25). */
   reason: string | null;
   scoreMode: ScoreMode;
@@ -46,23 +48,44 @@ export function readStrategy(raw: string | null, candidates: readonly RecallCand
       kind: 'degraded',
       label: 'BM25 only',
       models: [],
+      crossEncoder: false,
       reason: NOOP_REASONS[code] ?? 'the rerank stage did not run',
       scoreMode: 'none',
       raw,
     };
   }
-  const cosine = raw ? /rerank:cosine:(.+)$/.exec(raw) : null;
+  // rerank.py marks a cross-encoded run by appending +ce to the model list; the scores stay
+  // cosine slots, so +ce is a flag, not a second embedding model.
+  const cosine = raw ? /rerank:cosine:(.+?)(\+ce)?$/.exec(raw) : null;
   if (cosine?.[1]) {
     const models = cosine[1].split('+').map(modelName).filter(Boolean);
-    return { kind: 'hybrid', label: 'Hybrid', models, reason: null, scoreMode: models.length > 1 || outsideUnit ? 'fused' : 'cosine', raw };
+    const crossEncoder = Boolean(cosine[2]);
+    return {
+      kind: 'hybrid',
+      label: 'Hybrid',
+      models,
+      crossEncoder,
+      reason: null,
+      scoreMode: models.length > 1 || outsideUnit ? 'fused' : 'cosine',
+      raw,
+    };
   }
   if (raw === 'bm25-only') {
-    return { kind: 'bm25', label: 'BM25 only', models: [], reason: 'the rerank was switched off', scoreMode: 'none', raw };
+    return {
+      kind: 'bm25',
+      label: 'BM25 only',
+      models: [],
+      crossEncoder: false,
+      reason: 'the rerank was switched off',
+      scoreMode: 'none',
+      raw,
+    };
   }
   return {
     kind: 'unknown',
     label: 'Unknown strategy',
     models: [],
+    crossEncoder: false,
     reason: null,
     scoreMode: scores.length === 0 ? 'none' : outsideUnit ? 'fused' : 'cosine',
     raw,

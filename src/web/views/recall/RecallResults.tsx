@@ -66,7 +66,9 @@ function StrategyBadge({ strategy, tipKey }: { strategy: StrategyInfo; tipKey: s
     let body: ReactNode;
     if (strategy.kind === 'hybrid') {
       title = 'Hybrid retrieval';
-      body = `BM25 shortlists chunks by keyword, then local embedding models (${modelList(strategy)}) re-rank them by meaning: the normal mode of Claude’s retrieval.`;
+      body = `BM25 shortlists chunks by keyword, then local embedding models (${modelList(strategy)}) re-rank them by meaning: the normal mode of Claude’s retrieval.${
+        strategy.crossEncoder ? ' A cross-encoder rescored the shortlisted chunks on top of them.' : ''
+      }`;
     } else if (strategy.kind === 'degraded') {
       title = 'Degraded: the rerank did not run';
       body = `Cause: ${strategy.reason ?? 'unknown'}. These results are in plain keyword (BM25) order, the fallback Claude also gets when no embedder is available.`;
