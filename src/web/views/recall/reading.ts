@@ -185,9 +185,9 @@ const ENGINE_NOTE =
  */
 function engineCommand(vault: string, ...scripts: string[]): string {
   const root = vault.replace(/\/+$/, '');
-  const nextToVault = `${root.slice(0, root.lastIndexOf('/'))}/vault-engine`;
   const run = scripts.map((s) => `python3 scripts/${s}`).join(' && ');
-  return `cd "\${VAULT_ENGINE:-${nextToVault.replace(/[\\"$`]/g, '\\$&')}}" && export WIKI_VAULT=${shellQuote(root)} && ${run}`;
+  // The engine default is built from $WIKI_VAULT at run time: a raw path inside ${…:-…} would stop at its first '}'.
+  return `export WIKI_VAULT=${shellQuote(root)} && cd "\${VAULT_ENGINE:-$WIKI_VAULT/../vault-engine}" && ${run}`;
 }
 
 function shellQuote(text: string): string {
