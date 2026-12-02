@@ -2,7 +2,7 @@ name: ci-security
 
 # Static security checks for this repo: committed secrets (gitleaks), workflow
 # syntax/expression errors (actionlint) and workflow supply-chain smells
-# (zizmor). Same three jobs and flags as platform-apps.
+# (zizmor).
 #
 # The three jobs are deliberately independent (no `needs:`): a gitleaks hit
 # must not hide an actionlint error, and one red check should still tell you
@@ -11,8 +11,9 @@ name: ci-security
 # No Renovate in this repo (it would need a PAT the repo does not have): the
 # tool versions below, their sha256 sums and every action SHA are bumped by
 # hand. A version bumped without its sum fails the install step. The
-# `# renovate:` annotations stay, identical to platform-apps, so the pins are
-# greppable across repos and a future Renovate setup picks them up as is.
+# `# renovate:` annotations stay in the same style as the author's other
+# repositories, so the pins are greppable across repos and a future Renovate
+# setup picks them up as is.
 
 on:
   pull_request:
