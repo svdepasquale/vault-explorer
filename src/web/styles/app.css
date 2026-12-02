@@ -155,6 +155,16 @@ code,
   background: var(--status-warning);
 }
 
+.vault-rebuild-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  cursor: help;
+}
+
 .tabs {
   display: flex;
   gap: 2px;

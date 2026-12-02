@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { formatDate } from '../app/format.ts';
 import { useStore, VIEWS, type ThemePreference } from '../app/store.ts';
 import { QuickOpen } from './QuickOpen.tsx';
+import { SeverityBadge } from './SeverityBadge.tsx';
 
 const THEME_CYCLE: Record<ThemePreference, ThemePreference> = { system: 'light', light: 'dark', dark: 'system' };
 const THEME_LABEL: Record<ThemePreference, string> = { system: 'Auto', light: 'Light', dark: 'Dark' };
@@ -55,6 +56,13 @@ export function TopBar() {
           </span>
         )}
       </button>
+      {/* The server keeps the last good model when a rebuild fails, so say the one on screen is stale. */}
+      {model && status?.error && (
+        <span className="vault-rebuild-error" role="status" title={status.error}>
+          <SeverityBadge severity="warning" compact />
+          rebuild failed
+        </span>
+      )}
 
       <nav className="tabs" aria-label="Views">
         {VIEWS.map((v) => (
