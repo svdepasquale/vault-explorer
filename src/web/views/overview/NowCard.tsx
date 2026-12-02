@@ -92,11 +92,14 @@ export function NowCard({ hot }: { hot: HotSummary | null }) {
   );
 
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
-    const link = (e.target as HTMLElement).closest('a.wikilink[data-page]');
+    const link = (e.target as HTMLElement).closest('a');
     if (!link) return;
+    const page = link.matches('.wikilink[data-page]') ? link.getAttribute('data-page') : null;
+    // External links open in a new tab. Any other href (`#anchor`, `notes/x.md`) would
+    // replace the app's hash route or load a path the server answers with the SPA shell.
+    if (!page && /^(https?|mailto):/i.test(link.getAttribute('href') ?? '')) return;
     e.preventDefault();
-    const id = link.getAttribute('data-page');
-    if (id) useStore.getState().select(id);
+    if (page) useStore.getState().select(page);
   };
 
   const page = derived?.pageById.get(hotId);
