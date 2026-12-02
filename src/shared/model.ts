@@ -113,7 +113,7 @@ export interface Link {
   body: number;
   /** Declared in the frontmatter `related:` list. */
   related: boolean;
-  /** ISO date-time of the first commit that wrote this link on `source`; null when git cannot tell. */
+  /** ISO date-time of the first commit that wrote this link on `source` (in the body, or as a `related:` entry); null when git cannot tell. */
   since: string | null;
 }
 
@@ -134,7 +134,7 @@ export interface Relation {
   expectedOnFrom: boolean;
   /** The schema wants `to` to declare the inverse: same rule on the `to` page. */
   expectedOnTo: boolean;
-  /** ISO date-time of the first commit declaring it on either page; null when git cannot tell. */
+  /** ISO date-time of the first commit that wrote a frontmatter wikilink between the two pages, on either page; null when git cannot tell. */
   since: string | null;
 }
 

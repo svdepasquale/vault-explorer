@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLog, sanitizeRemote } from '../src/core/git.ts';
+import { isFrontmatterLinkLine, parseLog, sanitizeRemote } from '../src/core/git.ts';
 
 // `git log --name-status --format=%x1e%H%x1f%aI%x1f%s` framing.
 const RECORD = '\x1e';
@@ -89,5 +89,31 @@ describe('sanitizeRemote', () => {
   it('leaves scp-style and credential-free remotes alone', () => {
     expect(sanitizeRemote('git@example.invalid:owner/repo.git')).toBe('git@example.invalid:owner/repo.git');
     expect(sanitizeRemote('https://example.invalid/owner/repo.git')).toBe('https://example.invalid/owner/repo.git');
+  });
+});
+
+describe('isFrontmatterLinkLine', () => {
+  it('accepts quoted wikilink values of YAML keys and list items', () => {
+    for (const line of [
+      '  depends_on: ["[[gamma]]"]',
+      'related: ["[[alpha]]", "[[gamma|Gamma, the source]]"]',
+      '  hosted_on: "[[beta]]"',
+      "    - '[[gamma]]'",
+      '  - "[[entities/beta]]"  # moved\r',
+    ]) {
+      expect(isFrontmatterLinkLine(line), line).toBe(true);
+    }
+  });
+
+  it('rejects body lines, prose after a key and unquoted links', () => {
+    for (const line of [
+      'See [[beta]].',
+      '- [[alpha]]',
+      '- Restart with the [[rotate]] runbook.',
+      'Note: see "[[beta]]" first',
+      '| beta | [[entities/beta\\|beta]] |',
+    ]) {
+      expect(isFrontmatterLinkLine(line), line).toBe(false);
+    }
   });
 });

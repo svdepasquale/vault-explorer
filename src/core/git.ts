@@ -127,16 +127,43 @@ export function diffPath(raw: string): string {
     .replace(/\\n/g, '\n');
 }
 
+/** ISO dates of the first commits that wrote a wikilink target on a page, one per zone. */
+export interface LinkDates {
+  /** A frontmatter value line (`relations:` or `related:`). */
+  frontmatter?: string;
+  /** Any other line. */
+  body?: string;
+}
+
+const QUOTED_LINK = String.raw`(?:"\[\[[^\]\n]*\]\]"|'\[\[[^\]\n]*\]\]')`;
+const FRONTMATTER_LINK_LINE = new RegExp(
+  String.raw`^[ \t]*(?:[A-Za-z_][\w-]*:[ \t]*|-[ \t]+)(?:${QUOTED_LINK}|\[[ \t]*${QUOTED_LINK}(?:[ \t]*,[ \t]*${QUOTED_LINK})*[ \t]*,?[ \t]*\])[ \t]*(?:#.*)?\r?$`,
+);
+
+/**
+ * Whether a diff line has the shape of a frontmatter wikilink value: a YAML key or
+ * list item whose value is a quoted `"[[...]]"` or an inline list of them
+ * (`depends_on: ["[[a]]"]`, `- "[[a]]"`). `--unified=0` hunks carry no `---`
+ * fences, so the line shape is all there is to go on; a body line written in
+ * that shape counts as frontmatter, and an unquoted YAML value counts as body.
+ */
+export function isFrontmatterLinkLine(line: string): boolean {
+  return FRONTMATTER_LINK_LINE.test(line);
+}
+
 /**
  * When each wikilink target was first written on each page: one
  * `git log -p --unified=0` pass over wiki/, reading added lines only.
- * Returns pageId → (raw target → ISO date of the first commit adding it).
- * Frontmatter `relations:` lines are wikilinks too, so typed edges get dates as well.
+ * Returns pageId → (raw target → first dates in the frontmatter and in the body),
+ * so typed edges and body links get dates of their own.
  * History follows each file through renames (a path freed by a rename starts a new
  * lineage), and a page deleted then re-created at the same path keeps its earlier dates.
  * Known limit: under `--unified=0` a line inside a fenced block cannot be told apart.
  */
-export async function readLinkHistory(dir: string, extract: (line: string) => string[]): Promise<Map<string, Map<string, string>> | null> {
+export async function readLinkHistory(
+  dir: string,
+  extract: (line: string) => string[],
+): Promise<Map<string, Map<string, LinkDates>> | null> {
   let out: string;
   try {
     out = await git(dir, [
@@ -161,7 +188,7 @@ export async function readLinkHistory(dir: string, extract: (line: string) => st
 
   interface Lineage {
     path: string;
-    seen: Map<string, string>;
+    seen: Map<string, LinkDates>;
   }
   const lineages: Lineage[] = [];
   const live = new Map<string, Lineage>();
@@ -208,14 +235,20 @@ export async function readLinkHistory(dir: string, extract: (line: string) => st
         const path = raw.replace(/^b\//, '');
         page = raw !== '/dev/null' && /\.md$/i.test(path) ? lineageAt(path) : null;
       } else if (page && line.startsWith('+') && line.includes('[[')) {
+        const zone = isFrontmatterLinkLine(line.slice(1)) ? 'frontmatter' : 'body';
         for (const target of extract(line.slice(1))) {
-          if (!page.seen.has(target)) page.seen.set(target, date);
+          let dates = page.seen.get(target);
+          if (!dates) {
+            dates = {};
+            page.seen.set(target, dates);
+          }
+          dates[zone] ??= date;
         }
       }
     }
   }
 
-  const firstSeen = new Map<string, Map<string, string>>();
+  const firstSeen = new Map<string, Map<string, LinkDates>>();
   for (const lineage of lineages) {
     if (!/\.md$/i.test(lineage.path)) continue;
     const id = lineage.path.replace(/\.md$/i, '');
@@ -224,10 +257,21 @@ export async function readLinkHistory(dir: string, extract: (line: string) => st
       merged = new Map();
       firstSeen.set(id, merged);
     }
-    for (const [target, date] of lineage.seen) {
-      const known = merged.get(target);
-      if (!known || Date.parse(date) < Date.parse(known)) merged.set(target, date);
-    }
+    for (const [target, dates] of lineage.seen) mergeLinkDates(merged, target, dates);
   }
   return firstSeen;
+}
+
+/** Fold `dates` into `into[key]`, keeping the earlier date of each zone. */
+export function mergeLinkDates(into: Map<string, LinkDates>, key: string, dates: LinkDates): void {
+  let known = into.get(key);
+  if (!known) {
+    known = {};
+    into.set(key, known);
+  }
+  for (const zone of ['frontmatter', 'body'] as const) {
+    const date = dates[zone];
+    const current = known[zone];
+    if (date && (!current || Date.parse(date) < Date.parse(current))) known[zone] = date;
+  }
 }

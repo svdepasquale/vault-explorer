@@ -366,7 +366,7 @@ describe('buildVaultModel — fixture vault with git history', () => {
     expect(model.ghosts).toEqual([{ id: 'entities/legacy', created: C1, deleted: C4, commits: [0, 3] }]);
   });
 
-  it('dates each link with the first commit that wrote it on its source page', () => {
+  it('dates each link with the first commit that wrote it in the body of its source page', () => {
     expect(link('entities/alpha', 'runbooks/rotate')?.since).toBe(C1);
     expect(link('entities/alpha', 'entities/beta')?.since).toBe(C2);
     expect(link('sources/gamma', 'entities/alpha')?.since).toBe(C1);
@@ -374,7 +374,7 @@ describe('buildVaultModel — fixture vault with git history', () => {
     expect(link('entities/beta', 'runbooks/rotate')?.since).toBe(C5);
   });
 
-  it('dates each relation with the first commit that linked the pair on either page', () => {
+  it('dates each relation with the first commit that declared the pair in frontmatter on either page', () => {
     expect(relation('entities/alpha', 'hosted_on', 'entities/beta')?.since).toBe(C2);
     expect(relation('entities/alpha', 'documented_in', 'sources/gamma')?.since).toBe(C1);
     expect(relation('runbooks/rotate', 'inspired_by', 'sources/gamma')?.since).toBe(C3);
@@ -495,5 +495,48 @@ describe('buildVaultModel — link dates for page paths with spaces', () => {
   // link or relation on such a page is ever dated.
   it('dates a link on a page whose path has a space', () => {
     expect(link('entities/with space', 'entities/alpha')?.since).toBe(C1);
+  });
+});
+
+describe('buildVaultModel — body links and relations to the same page dated apart', () => {
+  let root: string;
+  let model: VaultModel;
+  const { link, relation } = finder(() => model);
+
+  beforeAll(async () => {
+    root = await makeTempDir('zones');
+    await initRepo(root);
+    for (const id of ['b', 'd']) await write(root, `wiki/entities/${id}.md`, `---\nname: ${id}\ntype: entity\n---\n# ${id}\n`);
+    // a: body link first, relation later. c: relation first, body link later.
+    await write(root, 'wiki/entities/a.md', '---\nname: a\ntype: entity\n---\n# a\n\nSee [[b]].\n');
+    await write(root, 'wiki/entities/c.md', '---\nname: c\ntype: entity\nrelations:\n  depends_on:\n    - "[[d]]"\n---\n# c\n');
+    // m: a related: entry first, a body link later.
+    await write(root, 'wiki/meta/m.md', '---\nname: m\ntype: meta\nrelated: ["[[b]]"]\n---\n# m\n');
+    await commitAll(root, 'seed', C1);
+    await write(root, 'wiki/entities/a.md', '---\nname: a\ntype: entity\nrelations:\n  depends_on: ["[[b]]"]\n---\n# a\n\nSee [[b]].\n');
+    await write(
+      root,
+      'wiki/entities/c.md',
+      '---\nname: c\ntype: entity\nrelations:\n  depends_on:\n    - "[[d]]"\n---\n# c\n\nReads [[d]].\n',
+    );
+    await write(root, 'wiki/meta/m.md', '---\nname: m\ntype: meta\nrelated: ["[[b]]"]\n---\n# m\n\nSee [[b]].\n');
+    await commitAll(root, 'a: relation, c and m: body links', C2);
+    model = await buildVaultModel(root, { now: NOW });
+  }, 60_000);
+
+  afterAll(() => removeTempDir(root));
+
+  it('dates a relation added after a body link by the relation line', () => {
+    expect(relation('entities/a', 'depends_on', 'entities/b')?.since).toBe(C2);
+    expect(link('entities/a', 'entities/b')?.since).toBe(C1);
+  });
+
+  it('dates a body link added after a relation by the body line', () => {
+    expect(relation('entities/c', 'depends_on', 'entities/d')?.since).toBe(C1);
+    expect(link('entities/c', 'entities/d')?.since).toBe(C2);
+  });
+
+  it('dates a link that is also a related: entry by the earlier of the two', () => {
+    expect(link('meta/m', 'entities/b')).toMatchObject({ body: 1, related: true, since: C1 });
   });
 });

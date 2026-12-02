@@ -16,7 +16,7 @@ import {
   type VaultModel,
 } from '../shared/model.ts';
 import { asString, asStringList, normalizeDate, readFrontmatter } from './frontmatter.ts';
-import { readHistory, readLinkHistory, readRepoInfo, type RawCommit } from './git.ts';
+import { type LinkDates, mergeLinkDates, readHistory, readLinkHistory, readRepoInfo, type RawCommit } from './git.ts';
 import { computeHealth } from './health.ts';
 import { findRetrieve } from './retrieval.ts';
 import { countWords, extractWikilinks, readSections, stripCode } from './markdown.ts';
@@ -292,30 +292,38 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
 
 /**
  * Date every link and relation with the first commit that wrote one of its
- * raw targets on the declaring page (resolved with today's resolver).
+ * raw targets on the declaring page (resolved with today's resolver), keeping
+ * the two zones apart: a relation takes its frontmatter date, a link the date
+ * of the zones it occurs in (body lines, and the frontmatter for `related:`).
+ * When the zone it needs has no date (a line shape the zone test misses), it
+ * falls back to the other zone.
  */
 function datePairs(
-  linkHistory: Map<string, Map<string, string>>,
+  linkHistory: Map<string, Map<string, LinkDates>>,
   resolve: (raw: string, fromId: string) => { id: string | null },
   links: Map<string, Link>,
   relations: Map<string, Relation>,
 ): void {
-  const firstWritten = new Map<string, string>();
+  const firstWritten = new Map<string, LinkDates>();
   for (const [source, seen] of linkHistory) {
-    for (const [raw, date] of seen) {
+    for (const [raw, dates] of seen) {
       const target = resolve(raw, source).id;
       if (!target || target === source) continue;
-      const key = `${source}\u0000${target}`;
-      const known = firstWritten.get(key);
-      if (!known || Date.parse(date) < Date.parse(known)) firstWritten.set(key, date);
+      mergeLinkDates(firstWritten, `${source}\u0000${target}`, dates);
     }
   }
-  for (const link of links.values()) link.since = firstWritten.get(`${link.source}\u0000${link.target}`) ?? null;
+  const earliest = (dates: (string | undefined)[]): string | null =>
+    dates.reduce<string | null>((a, b) => (b === undefined || (a !== null && Date.parse(a) <= Date.parse(b)) ? a : b), null);
+  for (const link of links.values()) {
+    const dates = firstWritten.get(`${link.source}\u0000${link.target}`);
+    link.since =
+      earliest([link.body > 0 ? dates?.body : undefined, link.related ? dates?.frontmatter : undefined]) ??
+      earliest([dates?.body, dates?.frontmatter]);
+  }
   for (const rel of relations.values()) {
-    const dates = [firstWritten.get(`${rel.from}\u0000${rel.to}`), firstWritten.get(`${rel.to}\u0000${rel.from}`)].filter(
-      (d): d is string => d !== undefined,
-    );
-    rel.since = dates.length ? dates.reduce((a, b) => (Date.parse(a) < Date.parse(b) ? a : b)) : null;
+    const there = firstWritten.get(`${rel.from}\u0000${rel.to}`);
+    const back = firstWritten.get(`${rel.to}\u0000${rel.from}`);
+    rel.since = earliest([there?.frontmatter, back?.frontmatter]) ?? earliest([there?.body, back?.body]);
   }
 }
 
