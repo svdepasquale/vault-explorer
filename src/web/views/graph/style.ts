@@ -1,4 +1,4 @@
-import type { Page } from '../../../shared/model.ts';
+import { isOneSided, type Page } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { freshnessBucket, type Palette } from '../../app/palette.ts';
 import type { GraphSettings, Highlight } from '../../app/store.ts';
@@ -186,11 +186,16 @@ export function edgeColor(
   target: string,
   ctx: StyleContext,
 ): { color: string; dimmed: boolean } {
-  let color = typed
-    ? ctx.settings.showAsymmetric && attrs.asymmetric
-      ? ctx.palette.status.warning
-      : ctx.palette.typedEdge
-    : ctx.palette.bodyEdge;
+  // Only the relations actually drawn under the predicate filter and the time cursor decide the one-sided colour.
+  const drawn = attrs.relations.filter(
+    (r) =>
+      (!ctx.settings.predicate || r.predicate === ctx.settings.predicate) &&
+      (ctx.time === null ||
+        (attrs.predicateSince[r.predicate] ?? null) === null ||
+        (attrs.predicateSince[r.predicate] as number) <= ctx.time),
+  );
+  const asym = drawn.some(isOneSided);
+  let color = typed ? (ctx.settings.showAsymmetric && asym ? ctx.palette.status.warning : ctx.palette.typedEdge) : ctx.palette.bodyEdge;
   let dimmed = false;
   if (ctx.highlight) {
     if (ctx.highlight.ranks[source] === undefined || ctx.highlight.ranks[target] === undefined) dimmed = true;
