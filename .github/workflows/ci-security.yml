@@ -2,7 +2,7 @@ name: ci-security
 
 # Static security checks for this repo: committed secrets (gitleaks), workflow
 # syntax/expression errors (actionlint) and workflow supply-chain smells
-# (zizmor). Same three jobs, tool versions and flags as platform-apps.
+# (zizmor). Same three jobs and flags as platform-apps.
 #
 # The three jobs are deliberately independent (no `needs:`): a gitleaks hit
 # must not hide an actionlint error, and one red check should still tell you
@@ -136,7 +136,7 @@ jobs:
       - name: Install zizmor
         env:
           # renovate: datasource=github-releases depName=zizmorcore/zizmor
-          ZIZMOR_VERSION: 1.29.0
+          ZIZMOR_VERSION: 1.33.1
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
