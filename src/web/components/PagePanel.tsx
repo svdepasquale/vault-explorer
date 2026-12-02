@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HEALTH_CHECKS, isOneSided, PREDICATES, type Page, type Relation } from '../../shared/model.ts';
 import { api } from '../app/api.ts';
 import { pageChanges, useDerived, type Derived } from '../app/derived.ts';
@@ -263,8 +263,14 @@ export function PagePanel({ id }: { id: string }) {
   const setView = useStore((s) => s.setView);
   const updateGraph = useStore((s) => s.updateGraph);
   const [tab, setTab] = useState<Tab>('details');
+  const [openError, setOpenError] = useState<string | null>(null);
   const page = derived?.pageById.get(id);
   const isMac = useStore((s) => s.status?.platform === 'darwin');
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `id` on purpose, an error message belongs to the page that raised it
+  useEffect(() => {
+    setOpenError(null);
+  }, [id]);
 
   if (!derived || !page) {
     return (
@@ -315,15 +321,35 @@ export function PagePanel({ id }: { id: string }) {
         </button>
         {isMac && (
           <>
-            <button type="button" className="btn btn-small" onClick={() => void api.open(page.id)}>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() =>
+                api.open(page.id).then(
+                  () => setOpenError(null),
+                  (e: unknown) => setOpenError(e instanceof Error ? e.message : String(e)),
+                )
+              }
+            >
               Open file
             </button>
-            <button type="button" className="btn btn-small" onClick={() => void api.open(page.id, true)}>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() =>
+                api.open(page.id, true).then(
+                  () => setOpenError(null),
+                  (e: unknown) => setOpenError(e instanceof Error ? e.message : String(e)),
+                )
+              }
+            >
               Reveal in Finder
             </button>
           </>
         )}
       </div>
+
+      {openError && <p className="panel-error">{openError}</p>}
 
       <div className="panel-tabs" role="tablist">
         {(['details', 'content', 'history'] as const).map((t) => (
