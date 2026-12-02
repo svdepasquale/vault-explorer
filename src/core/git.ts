@@ -6,12 +6,27 @@ const execFileAsync = promisify(execFile);
 // Read-only: `--no-optional-locks` + GIT_OPTIONAL_LOCKS=0 keep git from
 // refreshing the index of a repo another process (the vault's auto-commit
 // hook) may be writing to at the same time.
-const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
+const REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_PREFIX'];
+
+/**
+ * Environment for every git call, built per call so a later change is seen.
+ * Stripped of the variables that point git at another repository (a git hook
+ * exports GIT_DIR/GIT_WORK_TREE to its children): the vault repository is
+ * always the one found from the working directory.
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !REDIRECTS.includes(key))),
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_TERMINAL_PROMPT: '0',
+    LC_ALL: 'C',
+  };
+}
 
 async function git(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['--no-optional-locks', '-c', 'core.quotepath=off', ...args], {
     cwd,
-    env: GIT_ENV,
+    env: gitEnv(),
     maxBuffer: 128 * 1024 * 1024,
     encoding: 'utf8',
   });

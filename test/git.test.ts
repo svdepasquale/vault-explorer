@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { isFrontmatterLinkLine, parseLog, sanitizeRemote } from '../src/core/git.ts';
+import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isFrontmatterLinkLine, parseLog, readRepoInfo, sanitizeRemote } from '../src/core/git.ts';
+import { makeTempDir, removeTempDir } from './helpers/fixture.ts';
+import { commitAll, initRepo } from './helpers/git.ts';
 
 // `git log --name-status --format=%x1e%H%x1f%aI%x1f%s` framing.
 const RECORD = '\x1e';
@@ -89,6 +93,39 @@ describe('sanitizeRemote', () => {
   it('leaves scp-style and credential-free remotes alone', () => {
     expect(sanitizeRemote('git@example.invalid:owner/repo.git')).toBe('git@example.invalid:owner/repo.git');
     expect(sanitizeRemote('https://example.invalid/owner/repo.git')).toBe('https://example.invalid/owner/repo.git');
+  });
+});
+
+describe('readRepoInfo', () => {
+  let root: string;
+  let plainWiki: string;
+  let otherRepo: string;
+
+  beforeAll(async () => {
+    root = await makeTempDir('nogit-env');
+    plainWiki = join(root, 'wiki');
+    await mkdir(plainWiki, { recursive: true });
+    await writeFile(join(plainWiki, 'page.md'), '---\ntype: meta\n---\n\nAbout the page.\n');
+    otherRepo = await makeTempDir('other-repo');
+    await initRepo(otherRepo);
+    await writeFile(join(otherRepo, 'a.md'), 'a\n');
+    await commitAll(otherRepo, 'seed', '2026-01-01T00:00:00Z');
+  });
+
+  afterAll(async () => {
+    await removeTempDir(root);
+    await removeTempDir(otherRepo);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('reports no repository for a directory outside one', async () => {
+    expect(await readRepoInfo(plainWiki)).toBeNull();
+  });
+
+  it('ignores the environment variables that point git at another repository', async () => {
+    vi.stubEnv('GIT_DIR', join(otherRepo, '.git'));
+    expect(await readRepoInfo(plainWiki)).toBeNull();
   });
 });
 
