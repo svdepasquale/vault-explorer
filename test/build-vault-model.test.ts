@@ -1,6 +1,6 @@
 import { mkdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildVaultModel } from '../src/core/model.ts';
 import { HOT_BUDGET_BYTES, type Link, type PageKind, type Relation, type VaultModel } from '../src/shared/model.ts';
 import { copyFixture, FIXTURE_VAULT, makeTempDir, removeTempDir } from './helpers/fixture.ts';
@@ -148,6 +148,17 @@ function finder(model: () => VaultModel) {
       model().relations.find((r) => r.from === from && r.predicate === predicate && r.to === to),
   };
 }
+
+// VAULT_ENGINE is a documented knob the user may export in their shell; here the
+// recall capability comes from the fixture layout alone, so an empty VAULT_ENGINE
+// keeps the candidate list off the machine.
+beforeAll(() => {
+  vi.stubEnv('VAULT_ENGINE', '');
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('buildVaultModel — fixture vault with git history', () => {
   let root: string;
