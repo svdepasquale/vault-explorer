@@ -57,7 +57,7 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
     [width, gutter, domain, ticks],
   );
 
-  // `selected` is in the deps so a click rebuilds the figure (resetting Plot's sticky pointer).
+  // `selected` is in the deps so the current row gets its highlight marks.
   const options = useMemo((): Plot.PlotOptions | null => {
     if (width <= 0) return null;
     const rows = data.lifelines;
@@ -141,8 +141,14 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
       const below = !box || center < box.scrollTop + box.clientHeight / 2;
       setHover({ row: value, index, below });
     };
+    // Plot pins the pointer on pointerdown ("sticky"); keep hover transient instead.
+    const unpin = (e: PointerEvent): void => e.stopPropagation();
     host.addEventListener('input', onInput);
-    return () => host.removeEventListener('input', onInput);
+    host.addEventListener('pointerdown', unpin, true);
+    return () => {
+      host.removeEventListener('input', onInput);
+      host.removeEventListener('pointerdown', unpin, true);
+    };
   }, [ref, rowIndex]);
 
   // Bring a page selected elsewhere (feed, search) into the scroll box.
