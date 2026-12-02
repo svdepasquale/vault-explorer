@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { createRenderer } from '../../src/web/app/markdown-render.ts';
+
+const render = (src: string, resolve = (raw: string) => raw) => createRenderer((raw) => resolve(raw)).render(src);
+
+describe('page body renderer', () => {
+  it('escapes raw HTML in the body', () => {
+    const html = render('<img src=x onerror=alert(1)>');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+
+  it('renders a javascript: target as plain text, never as a link', () => {
+    const html = render('[x](javascript:alert(1))');
+    expect(html).not.toContain('<a');
+    expect(html).not.toContain('href=');
+    expect(html).toContain('[x](javascript:alert(1))');
+  });
+
+  it('keeps a quote inside the wikilink attributes', () => {
+    const html = render('[[page]]', () => 'x" onmouseover="alert(1)');
+    expect(html).toContain('data-page="x&quot; onmouseover=&quot;alert(1)"');
+    expect(html).not.toContain('onmouseover="alert(1)"');
+  });
+
+  it('escapes a wikilink alias in the label', () => {
+    const html = render('[[page|<b>alias</b>]]', () => 'page');
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('&lt;b&gt;alias&lt;/b&gt;');
+  });
+
+  it('turns a `[!type]` blockquote into a callout with the marker stripped', () => {
+    const html = render('> [!warning] t');
+    expect(html).toContain('class="callout callout-warning"');
+    expect(html).toContain('data-callout="warning"');
+    expect(html).not.toContain('[!warning]');
+    expect(html).toContain('>t</p>');
+  });
+
+  it('opens an external link in a new tab with a clean opener', () => {
+    const html = render('[x](https://example.com/a)');
+    expect(html).toContain('href="https://example.com/a"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+});
