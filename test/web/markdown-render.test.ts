@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRenderer } from '../../src/web/app/markdown-render.ts';
 
-const render = (src: string, resolve = (raw: string) => raw) => createRenderer((raw) => resolve(raw)).render(src);
+const render = (src: string, resolve: (raw: string) => string | null = (raw) => raw) => createRenderer((raw) => resolve(raw)).render(src);
 
 describe('page body renderer', () => {
   it('escapes raw HTML in the body', () => {
@@ -20,6 +20,12 @@ describe('page body renderer', () => {
   it('keeps a quote inside the wikilink attributes', () => {
     const html = render('[[page]]', () => 'x" onmouseover="alert(1)');
     expect(html).toContain('data-page="x&quot; onmouseover=&quot;alert(1)"');
+    expect(html).not.toContain('onmouseover="alert(1)"');
+  });
+
+  it('keeps a quote in the unresolved-wikilink title', () => {
+    const html = render('[[a" onmouseover="alert(1)]]', () => null);
+    expect(html).toContain('title="No page named a&quot; onmouseover=&quot;alert(1)"');
     expect(html).not.toContain('onmouseover="alert(1)"');
   });
 
