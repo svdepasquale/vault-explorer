@@ -447,8 +447,8 @@ describe('buildVaultModel — the same fixture without git', () => {
 
   beforeAll(async () => {
     root = await makeTempDir('nogit');
-    await copyFixture(root);
-    model = await buildVaultModel(root, { now: NOW });
+    await copyFixture(join(root, 'vault'));
+    model = await buildVaultModel(join(root, 'vault'), { now: NOW });
   });
 
   afterAll(() => removeTempDir(root));
