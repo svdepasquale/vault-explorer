@@ -3,9 +3,6 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-// Read-only: `--no-optional-locks` + GIT_OPTIONAL_LOCKS=0 keep git from
-// refreshing the index of a repo another process (the vault's auto-commit
-// hook) may be writing to at the same time.
 const REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_PREFIX'];
 
 /**
@@ -13,6 +10,10 @@ const REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR
  * Stripped of the variables that point git at another repository (a git hook
  * exports GIT_DIR/GIT_WORK_TREE to its children): the vault repository is
  * always the one found from the working directory.
+ *
+ * Read-only: `--no-optional-locks` + GIT_OPTIONAL_LOCKS=0 keep git from
+ * refreshing the index of a repo another process (the vault's auto-commit
+ * hook) may be writing to at the same time.
  */
 function gitEnv(): NodeJS.ProcessEnv {
   return {

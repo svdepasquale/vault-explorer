@@ -125,7 +125,10 @@ describe('readRepoInfo', () => {
 
   it('ignores the environment variables that point git at another repository', async () => {
     vi.stubEnv('GIT_DIR', join(otherRepo, '.git'));
-    expect(await readRepoInfo(plainWiki)).toBeNull();
+    // Reloaded after the stub so the module sees it however it builds its environment.
+    vi.resetModules();
+    const { readRepoInfo: readFromFreshModule } = await import('../src/core/git.ts');
+    expect(await readFromFreshModule(plainWiki)).toBeNull();
   });
 });
 
