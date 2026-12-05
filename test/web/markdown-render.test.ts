@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRenderer } from '../../src/web/app/markdown-render.ts';
+import { createInlineRenderer } from '../../src/web/views/overview/inline.ts';
 
 const render = (src: string, resolve: (raw: string) => string | null = (raw) => raw) => createRenderer((raw) => resolve(raw)).render(src);
 
@@ -48,5 +49,15 @@ describe('page body renderer', () => {
     expect(html).toContain('href="https://example.com/a"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
+  });
+});
+
+describe('hot.md bullet renderer', () => {
+  it('escapes the same way as the page renderer, without wrapping in a paragraph', () => {
+    const html = createInlineRenderer(() => null)('<script>x</script> [[a"b|<i>]]');
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('<i>');
+    expect(html).toContain('title="No page named a&quot;b"');
+    expect(html).not.toContain('<p>');
   });
 });
