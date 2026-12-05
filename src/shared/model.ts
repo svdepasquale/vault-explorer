@@ -194,7 +194,7 @@ export const HEALTH_CHECKS = {
     description: 'An unquoted " #" starts a YAML comment, so the rest of the value is dropped; quote the value.',
   },
   'field-missing': { label: 'Missing fields', description: 'One of the universal fields name, description, type, tags is missing.' },
-  'link-unresolved': { label: 'Dead wikilink', description: 'A body wikilink points to no page.' },
+  'link-unresolved': { label: 'Dead wikilink', description: 'A wikilink in the body or in related: points to no page.' },
   'link-ambiguous': { label: 'Ambiguous wikilink', description: 'A bare wikilink matches several pages; the closest one was picked.' },
   'relation-unresolved': { label: 'Dead relation', description: 'A typed relation points to no page.' },
   'relation-asymmetric': {
