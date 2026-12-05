@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isFrontmatterLinkLine, parseLog, readRepoInfo, sanitizeRemote } from '../src/core/git.ts';
+import { diffPath, isFrontmatterLinkLine, parseLog, readRepoInfo, sanitizeRemote } from '../src/core/git.ts';
 import { makeTempDir, removeTempDir } from './helpers/fixture.ts';
 import { commitAll, initRepo } from './helpers/git.ts';
 
@@ -64,6 +64,21 @@ describe('parseLog', () => {
     ]);
   });
 
+  it('unquotes the paths git C-quotes, on both sides of a rename', () => {
+    // Copied from `git -c core.quotepath=off log --name-status` on names holding a backslash and a ".
+    const out = record(
+      'c6b',
+      '2026-03-05T00:00:00Z',
+      'odd names',
+      `A\t${String.raw`"b/a\\tb.md"`}`,
+      `R100\t${String.raw`"b/x \"q\".md"`}\t${String.raw`"b/y \"r\".md"`}`,
+    );
+    expect(parseLog(out)[0]?.changes).toEqual([
+      { status: 'A', path: String.raw`b/a\tb.md` },
+      { status: 'R', from: 'b/x "q".md', path: 'b/y "r".md' },
+    ]);
+  });
+
   it('ignores unknown status letters and incomplete lines', () => {
     const out = record('c7', '2026-03-05T00:00:00Z', 'noise', 'X\tweird.md', 'U\tunmerged.md', 'R100\tonly-one-path.md', 'M', 'M\tkept.md');
     expect(parseLog(out)[0]?.changes).toEqual([{ status: 'M', path: 'kept.md' }]);
@@ -79,6 +94,20 @@ describe('parseLog', () => {
     expect(parseLog(`${RECORD}c9\n\nM\ta.md\n`)).toEqual([]);
     expect(parseLog('')).toEqual([]);
     expect(parseLog('\n')).toEqual([]);
+  });
+});
+
+describe('diffPath', () => {
+  it('unquotes a C-quoted path, keeping an escaped backslash a backslash', () => {
+    expect(diffPath(String.raw`"b/a\\tb.md"`)).toBe(String.raw`b/a\tb.md`);
+  });
+
+  it('unquotes a C-quoted name with a space and quotes, dropping the trailing tab', () => {
+    expect(diffPath(`${String.raw`"b/x \"q\".md"`}\t`)).toBe('b/x "q".md');
+  });
+
+  it('leaves an unquoted path alone', () => {
+    expect(diffPath('entities/my page.md\t')).toBe('entities/my page.md');
   });
 });
 

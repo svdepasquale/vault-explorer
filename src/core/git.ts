@@ -86,6 +86,17 @@ export interface RawCommit {
 const RECORD = '\x1e';
 const FIELD = '\x1f';
 
+/**
+ * Undo git's C-quoting: a path wrapped in double quotes (the form git uses for
+ * names containing `"` or `\`, even with core.quotepath=off) loses the quotes and
+ * its `\"`, `\\`, `\t`, `\n` escapes are resolved in a single pass, so `\\t` stays
+ * a backslash followed by a t rather than turning into a tab.
+ */
+function unquote(path: string): string {
+  if (!path.startsWith('"') || !path.endsWith('"')) return path;
+  return path.slice(1, -1).replace(/\\(["\\tn])/g, (_, c) => (c === 't' ? '\t' : c === 'n' ? '\n' : c));
+}
+
 /** Parse `git log --name-status --format=%x1e%H%x1f%aI%x1f%s` output, newest first as git prints it. */
 export function parseLog(output: string): RawCommit[] {
   const commits: RawCommit[] = [];
@@ -99,11 +110,11 @@ export function parseLog(output: string): RawCommit[] {
       if (!line.trim()) continue;
       const parts = line.split('\t');
       const code = parts[0]?.[0];
-      if (code === 'R' && parts[1] && parts[2]) changes.push({ status: 'R', from: parts[1], path: parts[2] });
-      else if (code === 'C' && parts[2]) changes.push({ status: 'A', path: parts[2] });
-      else if (code === 'A' && parts[1]) changes.push({ status: 'A', path: parts[1] });
-      else if (code === 'D' && parts[1]) changes.push({ status: 'D', path: parts[1] });
-      else if ((code === 'M' || code === 'T') && parts[1]) changes.push({ status: 'M', path: parts[1] });
+      if (code === 'R' && parts[1] && parts[2]) changes.push({ status: 'R', from: unquote(parts[1]), path: unquote(parts[2]) });
+      else if (code === 'C' && parts[2]) changes.push({ status: 'A', path: unquote(parts[2]) });
+      else if (code === 'A' && parts[1]) changes.push({ status: 'A', path: unquote(parts[1]) });
+      else if (code === 'D' && parts[1]) changes.push({ status: 'D', path: unquote(parts[1]) });
+      else if ((code === 'M' || code === 'T') && parts[1]) changes.push({ status: 'M', path: unquote(parts[1]) });
     }
     commits.push({ hash, date, subject: subject ?? '', changes });
   }
@@ -134,13 +145,7 @@ export async function readHistory(dir: string): Promise<RawCommit[] | null> {
 
 /** Path from a `+++ b/<path>` header: git appends a tab after names with spaces and C-quotes odd ones. */
 export function diffPath(raw: string): string {
-  const path = raw.replace(/\t.*$/, '');
-  if (!path.startsWith('"') || !path.endsWith('"')) return path;
-  return path
-    .slice(1, -1)
-    .replace(/\\(["\\])/g, '$1')
-    .replace(/\\t/g, '\t')
-    .replace(/\\n/g, '\n');
+  return unquote(raw.replace(/\t.*$/, ''));
 }
 
 /** ISO dates of the first commits that wrote a wikilink target on a page, one per zone. */
