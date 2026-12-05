@@ -3,8 +3,8 @@ import type { Page, RecallCandidate } from '../../../shared/model.ts';
 /**
  * How to read `RecallCandidate.score` for one response:
  * - fused: several embedding models, each cosine z-scored within the BM25
- *   candidates of the query, then averaged (retrieve.py's default);
- * - cosine: a single model, raw cosine similarity;
+ *   candidates of the query, then averaged;
+ * - cosine: a single model, raw cosine similarity (retrieve.py's default since 2026-10-22);
  * - none: the rerank did not run, so the score is a placeholder.
  */
 export type ScoreMode = 'fused' | 'cosine' | 'none';
