@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HEALTH_CHECKS, isOneSided, PREDICATES, type Page, type Relation } from '../../shared/model.ts';
+import { HEALTH_CHECKS, type Page } from '../../shared/model.ts';
 import { api } from '../app/api.ts';
 import { pageChanges, useDerived, type Derived } from '../app/derived.ts';
 import { commitUrl, daysAgo, formatBytes, formatDate, formatNumber, plural, shortLabel } from '../app/format.ts';
+import { relationRows } from '../app/relation-rows.ts';
 import { useStore } from '../app/store.ts';
 import { KindBadge } from './KindBadge.tsx';
 import { PageMarkdown } from './Markdown.tsx';
@@ -10,32 +11,6 @@ import { PageLink } from './PageLink.tsx';
 import { SeverityBadge } from './SeverityBadge.tsx';
 
 type Tab = 'details' | 'content' | 'history';
-const PREDICATE = new Map(PREDICATES.map((p) => [p.name, p]));
-
-interface RelationRow {
-  label: string;
-  other: string;
-  oneSided: string | null;
-}
-
-/** Typed relations read from this page's side, grouped by label. */
-function relationRows(page: Page, relations: Relation[]): [string, RelationRow[]][] {
-  const groups = new Map<string, RelationRow[]>();
-  for (const r of relations) {
-    const def = PREDICATE.get(r.predicate);
-    const outgoing = r.from === page.id;
-    const label = outgoing ? (def?.label ?? r.predicate) : (def?.inverseLabel ?? `← ${r.predicate}`);
-    let oneSided: string | null = null;
-    if (isOneSided(r)) {
-      oneSided = r.declaredOnFrom ? `declared only on ${r.from}` : `declared only on ${r.to}`;
-    }
-    const row = { label, other: outgoing ? r.to : r.from, oneSided };
-    const list = groups.get(label);
-    if (list) list.push(row);
-    else groups.set(label, [row]);
-  }
-  return [...groups].sort((a, b) => a[0].localeCompare(b[0]));
-}
 
 function LinkList({ ids, derived, limit = 24 }: { ids: [string, number][]; derived: Derived; limit?: number }) {
   const [all, setAll] = useState(false);
@@ -68,6 +43,7 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
   const setView = useStore((s) => s.setView);
   const relations = derived.relationsOf.get(page.id) ?? [];
   const rows = relationRows(page, relations);
+  const partnerCount = rows.reduce((n, [, items]) => n + items.length, 0);
   const outLinks = (derived.linksFrom.get(page.id) ?? []).map((l): [string, number] => [l.target, Math.max(1, l.body)]);
   const inLinks = (derived.linksTo.get(page.id) ?? []).map((l): [string, number] => [l.source, Math.max(1, l.body)]);
   const issues = derived.healthOf.get(page.id) ?? [];
@@ -170,7 +146,7 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
       )}
 
       <section className="panel-section">
-        <h3>Typed relations {relations.length > 0 && <span className="count">{relations.length}</span>}</h3>
+        <h3>Typed relations {partnerCount > 0 && <span className="count">{partnerCount}</span>}</h3>
         {rows.length === 0 ? (
           <p className="panel-muted">None declared</p>
         ) : (
