@@ -342,7 +342,8 @@ export function PagePanel({ id }: { id: string }) {
         ))}
       </div>
 
-      <div className="panel-scroll">
+      {/* Keyed by page: another page starts at the top, with its long lists folded. */}
+      <div key={page.id} className="panel-scroll">
         {tab === 'details' && <Details page={page} derived={derived} />}
         {tab === 'content' && (
           <div className="panel-body">
