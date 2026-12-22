@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type Ref } from 
 import type { HealthCheck, Severity } from '../../../shared/model.ts';
 import { useDerived } from '../../app/derived.ts';
 import { formatNumber, plural } from '../../app/format.ts';
-import { useStore } from '../../app/store.ts';
+import { handToGraph, useStore } from '../../app/store.ts';
 import { PageLink } from '../../components/PageLink.tsx';
 import { SeverityBadge } from '../../components/SeverityBadge.tsx';
 import { useHealthFilters } from './filters.ts';
@@ -119,8 +119,6 @@ export function IssueList({
   const derived = useDerived();
   const selected = useStore((s) => s.selected);
   const select = useStore((s) => s.select);
-  const setView = useStore((s) => s.setView);
-  const updateGraph = useStore((s) => s.updateGraph);
   const isMac = useStore((s) => s.status?.platform === 'darwin');
   const severity = useHealthFilters((s) => s.severity);
   const check = useHealthFilters((s) => s.check);
@@ -178,12 +176,9 @@ export function IssueList({
   };
 
   const showOnGraph = (id: string): void => {
-    // A predicate filter or a recall lens left from another view would hide the edge.
-    updateGraph({ showAsymmetric: true, showRelations: true, focusDepth: 1, predicate: null });
-    useStore.getState().setHighlight(null);
-    useStore.getState().setTimeCursor(null);
+    // A predicate filter left from another view would hide the edge.
+    handToGraph({ showAsymmetric: true, showRelations: true, focusDepth: 1, predicate: null });
     select(id);
-    setView('graph');
   };
   const exists = (id: string): boolean => derived?.pageById.has(id) ?? false;
   const total = all.length;

@@ -4,7 +4,7 @@ import { api } from '../app/api.ts';
 import { pageChanges, useDerived, type Derived } from '../app/derived.ts';
 import { commitUrl, daysAgo, formatBytes, formatDate, formatNumber, plural, shortLabel } from '../app/format.ts';
 import { relationRows } from '../app/relation-rows.ts';
-import { useStore } from '../app/store.ts';
+import { handToGraph, useStore } from '../app/store.ts';
 import { KindBadge } from './KindBadge.tsx';
 import { PageMarkdown } from './Markdown.tsx';
 import { PageLink } from './PageLink.tsx';
@@ -39,8 +39,6 @@ function LinkList({ ids, derived, limit = 24 }: { ids: [string, number][]; deriv
 }
 
 function Details({ page, derived }: { page: Page; derived: Derived }) {
-  const updateGraph = useStore((s) => s.updateGraph);
-  const setView = useStore((s) => s.setView);
   const relations = derived.relationsOf.get(page.id) ?? [];
   const rows = relationRows(page, relations);
   const partnerCount = rows.reduce((n, [, items]) => n + items.length, 0);
@@ -75,10 +73,7 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
               <button
                 type="button"
                 className="btn-link"
-                onClick={() => {
-                  updateGraph({ colorBy: 'emphasis', emphasis: { field: 'domain', value: page.domain } });
-                  setView('graph');
-                }}
+                onClick={() => handToGraph({ colorBy: 'emphasis', emphasis: { field: 'domain', value: page.domain } })}
               >
                 {page.domain}
               </button>
@@ -119,10 +114,7 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
               type="button"
               className="tag"
               title="Highlight this tag on the graph"
-              onClick={() => {
-                updateGraph({ colorBy: 'emphasis', emphasis: { field: 'tag', value: t } });
-                setView('graph');
-              }}
+              onClick={() => handToGraph({ colorBy: 'emphasis', emphasis: { field: 'tag', value: t } })}
             >
               #{t}
             </button>
@@ -235,9 +227,6 @@ function History({ page, derived }: { page: Page; derived: Derived }) {
 export function PagePanel({ id }: { id: string }) {
   const derived = useDerived();
   const select = useStore((s) => s.select);
-  const view = useStore((s) => s.view);
-  const setView = useStore((s) => s.setView);
-  const updateGraph = useStore((s) => s.updateGraph);
   const [tab, setTab] = useState<Tab>('details');
   const [openError, setOpenError] = useState<string | null>(null);
   const page = derived?.pageById.get(id);
@@ -284,15 +273,7 @@ export function PagePanel({ id }: { id: string }) {
       </div>
 
       <div className="panel-actions">
-        <button
-          type="button"
-          className="btn btn-small"
-          onClick={() => {
-            updateGraph({ focusDepth: 1 });
-            useStore.getState().setTimeCursor(null);
-            if (view !== 'graph') setView('graph');
-          }}
-        >
+        <button type="button" className="btn btn-small" onClick={() => handToGraph({ focusDepth: 1 })}>
           Focus in graph
         </button>
         {isMac && (

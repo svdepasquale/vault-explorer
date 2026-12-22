@@ -13,7 +13,7 @@ export interface StyleContext {
   highlight: Highlight | null;
   palette: Palette;
   hovered: string | null;
-  /** The focus (hovered, else selected) page and the pages joined to it by a drawn edge. */
+  /** The focus page (see focusOf) and the pages joined to it by a drawn edge. */
   near: Set<string>;
   /** Epoch ms of the time-travel cursor, or null for "now". */
   time: number | null;
@@ -122,6 +122,18 @@ export function computeVisible(
   return visible;
 }
 
+/**
+ * The page whose neighbourhood stands out: the hovered one, else the selected one. A highlighted
+ * domain, tag or status takes the place of the selection on the whole graph, or an open page
+ * would gray out the pages the highlight is about.
+ */
+export function focusOf(ctx: Pick<StyleContext, 'hovered' | 'selected' | 'settings' | 'visible'>): string | null {
+  const { colorBy, emphasis, focusDepth } = ctx.settings;
+  const emphasized = colorBy === 'emphasis' && emphasis.value !== null && focusDepth === 0;
+  const focus = ctx.hovered ?? (emphasized ? null : ctx.selected);
+  return focus !== null && ctx.visible.has(focus) ? focus : null;
+}
+
 /** The focus page and its neighbours through edges drawn under the filters and the time cursor. */
 export function focusNeighbors(
   graph: VaultGraph,
@@ -144,7 +156,7 @@ export function focusNeighbors(
 
 /** A renderer's style context: the view's shared one plus its own hover. */
 export function withHover(graph: VaultGraph, ctx: Omit<StyleContext, 'hovered' | 'near'>, hovered: string | null): StyleContext {
-  return { ...ctx, hovered, near: focusNeighbors(graph, hovered ?? ctx.selected, ctx.visible, ctx.settings, ctx.time) };
+  return { ...ctx, hovered, near: focusNeighbors(graph, focusOf({ ...ctx, hovered }), ctx.visible, ctx.settings, ctx.time) };
 }
 
 export interface NodeLook {
@@ -161,7 +173,6 @@ export interface NodeLook {
 /** Final look of a visible node: base color, then recall lens, focus or time-travel emphasis. */
 export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   const look: NodeLook = { color: baseColor(page, ctx), forceLabel: false, dimmed: false, sizeBoost: 0, labelPrefix: '', z: 1 };
-  const focus = ctx.hovered ?? ctx.selected;
   if (ctx.highlight) {
     const rank = ctx.highlight.ranks[page.id];
     if (rank !== undefined) {
@@ -174,7 +185,7 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
       look.dimmed = true;
       look.z = 0;
     }
-  } else if (focus && ctx.visible.has(focus)) {
+  } else if (focusOf(ctx)) {
     if (ctx.near.has(page.id)) {
       look.forceLabel = true;
       look.z = 2;
@@ -183,9 +194,13 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
       look.dimmed = true;
       look.z = 0;
     }
-  } else if (ctx.settings.colorBy === 'emphasis' && ctx.settings.emphasis.value && !matchesEmphasis(page, ctx.settings)) {
-    look.dimmed = true;
-    look.z = 0;
+  } else if (ctx.settings.colorBy === 'emphasis' && ctx.settings.emphasis.value) {
+    // The page open in the panel keeps its name, also when it is not one of those highlighted.
+    if (page.id === ctx.selected) look.forceLabel = true;
+    else if (!matchesEmphasis(page, ctx.settings)) {
+      look.dimmed = true;
+      look.z = 0;
+    }
   }
   if (ctx.time !== null && !look.dimmed) {
     const born = ctx.derived.bornAt(page);
@@ -217,8 +232,8 @@ export function edgeColor(
   if (ctx.highlight) {
     if (ctx.highlight.ranks[source] === undefined || ctx.highlight.ranks[target] === undefined) dimmed = true;
   } else {
-    const focus = ctx.hovered ?? ctx.selected;
-    if (focus && ctx.visible.has(focus) && source !== focus && target !== focus) dimmed = true;
+    const focus = focusOf(ctx);
+    if (focus && source !== focus && target !== focus) dimmed = true;
   }
   if (dimmed) color = ctx.palette.dimEdge;
   return { color, dimmed };

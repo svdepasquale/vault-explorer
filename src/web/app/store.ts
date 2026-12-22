@@ -188,3 +188,16 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
 }));
+
+/**
+ * Hand over to the graph from another view or the page panel. A recall lens or a time cursor left
+ * on would paint over what the patch sets, and a focused neighbourhood would hide most of the pages
+ * it points at: all three are reset, unless the patch sets a focus depth of its own.
+ */
+export function handToGraph(patch: Partial<GraphSettings>): void {
+  const { updateGraph, setHighlight, setTimeCursor, setView } = useStore.getState();
+  updateGraph({ focusDepth: 0, ...patch });
+  setHighlight(null);
+  setTimeCursor(null);
+  setView('graph');
+}

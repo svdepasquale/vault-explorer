@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { KIND_DESCRIPTIONS, KIND_LABELS, type PageKind } from '../../../shared/model.ts';
 import { useDerived } from '../../app/derived.ts';
 import { formatDate, formatNumber } from '../../app/format.ts';
-import { useStore, type EmphasisField } from '../../app/store.ts';
+import { handToGraph, useStore, type EmphasisField } from '../../app/store.ts';
 import { usePalette } from '../../app/theme.ts';
 import { SeverityBadge } from '../../components/SeverityBadge.tsx';
 import { BarTable, ChartCard, HBarChart, TipBody, type BarDatum } from './BarChart.tsx';
@@ -23,23 +23,13 @@ interface PredicateRow extends BarDatum {
 const TOP_TAGS = 20;
 const EMPHASIS_HINT = 'Click to highlight on the graph';
 
-// A recall lens left from another view would paint over the emphasis these hand-offs set, and a
-// focused neighbourhood would hide most of the pages they point at.
-function emphasize(field: EmphasisField, value: string): void {
-  const { updateGraph, setView, setTimeCursor, setHighlight } = useStore.getState();
-  updateGraph({ colorBy: 'emphasis', emphasis: { field, value }, focusDepth: 0 });
-  setHighlight(null);
-  setTimeCursor(null);
-  setView('graph');
-}
+const emphasize = (field: EmphasisField, value: string): void => handToGraph({ colorBy: 'emphasis', emphasis: { field, value } });
 
 function showPredicate(stat: PredicateStat): void {
-  const { updateGraph, setView, setTimeCursor, setHighlight } = useStore.getState();
-  setHighlight(null);
-  setTimeCursor(null);
+  // A page left open would fade every edge of the predicate that does not touch it.
+  useStore.getState().select(null);
   // When the predicate has one-sided relations, also paint them, as this chart does.
-  updateGraph({ predicate: stat.name, showRelations: true, focusDepth: 0, ...(stat.oneSided > 0 ? { showAsymmetric: true } : {}) });
-  setView('graph');
+  handToGraph({ predicate: stat.name, showRelations: true, ...(stat.oneSided > 0 ? { showAsymmetric: true } : {}) });
 }
 
 const counted = (entries: [string, number][]): BarDatum[] => entries.map(([key, value]) => ({ key, label: key, value }));

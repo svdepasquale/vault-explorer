@@ -24,7 +24,7 @@ import type { Palette } from '../../app/palette.ts';
 import { type GraphSettings, useStore } from '../../app/store.ts';
 import type { EdgeAttrs, Positions, VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
-import { edgeArrow, edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
+import { edgeArrow, edgeColor, edgeVisibility, focusOf, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface Node3D {
   id: string;
@@ -212,8 +212,7 @@ function filamentLook(l: Link3D, style: StyleContext): { color: string; opacity:
   const { color, dimmed } = edgeColor(l.attrs, l.typed, endpoint(l.source), endpoint(l.target), style);
   if (dimmed) return { color: palette.ink3, opacity: GALAXY.opacity.dimmed };
   // With a focus or a lens on, every edge still lit belongs to it.
-  const focus = style.hovered ?? style.selected;
-  const lit = style.highlight !== null || (focus !== null && style.visible.has(focus));
+  const lit = style.highlight !== null || focusOf(style) !== null;
   const opacity = lit ? GALAXY.opacity.lit : l.typed ? GALAXY.opacity.typed : GALAXY.opacity.body;
   // bodyEdge is tuned as an opaque line on the surface: at filament opacity it would vanish.
   if (!l.typed) return { color: palette.ink3, opacity };
