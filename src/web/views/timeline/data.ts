@@ -253,8 +253,10 @@ export function buildTimeline(derived: Derived, now = Date.now()): TimelineData 
     const date = new Date(t);
     if (date.getDate() === 1) monthLabels.set(week, formatMonth(t, date.getMonth() === 0));
   }
-  // The first column names its month unless a month boundary label sits right next to it.
-  if (!monthLabels.has(0) && !monthLabels.has(1) && !monthLabels.has(2)) monthLabels.set(0, formatMonth(start, true));
+  // The first column names its month unless a month boundary label sits right next to it. The
+  // year goes with it only when no boundary follows: with one there may be no room for it, since
+  // a column can be 11 px wide.
+  if (!monthLabels.has(0) && !monthLabels.has(1) && !monthLabels.has(2)) monthLabels.set(0, formatMonth(start, monthLabels.size === 0));
   const weeks = (days[days.length - 1]?.week ?? 0) + 1;
 
   const commitDay: string[] = [];

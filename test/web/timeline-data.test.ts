@@ -63,6 +63,35 @@ describe('calendar cells', () => {
   });
 });
 
+describe('month labels', () => {
+  /** [column, label] pairs of a calendar whose first commit is on `day`, left to right. */
+  const labelsFrom = (day: string, now = NOW): [number, string][] => {
+    const commits = [{ hash: 'a', date: `${day}T10:00:00+02:00`, subject: 's', changes: [] }];
+    const data = buildTimeline(derive(webModel({ commits })), now);
+    return [...(data?.monthLabels ?? [])].sort((a, b) => a[0] - b[0]);
+  };
+
+  // The next month starts three to five columns away, and a column can be 11 px wide:
+  // a label with its year ("Aug 2026", over 50 px) would run into the next one.
+  it.each([
+    ['2026-07-07', 'Jul', 3],
+    ['2026-07-02', 'Jul', 4],
+    ['2026-08-02', 'Aug', 5],
+  ])('names the first column without the year when a month boundary follows (from %s)', (day, first, nextColumn) => {
+    const labels = labelsFrom(day);
+    expect(labels[0]).toEqual([0, first]);
+    expect(labels[1]?.[0]).toBe(nextColumn);
+  });
+
+  it('leaves the first column to a boundary one or two columns away', () => {
+    expect(labelsFrom('2026-07-14')[0]).toEqual([2, 'Aug']);
+  });
+
+  it('keeps the year on the only label of a calendar inside one month', () => {
+    expect(labelsFrom('2026-10-06', Date.parse('2026-10-20T12:00:00+02:00'))).toEqual([[0, 'Oct 2026']]);
+  });
+});
+
 describe('growth', () => {
   it('counts a ghost while it is alive and drops it after its deletion', () => {
     const data = timeline();
