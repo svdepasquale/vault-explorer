@@ -32,10 +32,12 @@ interface LifelinesProps {
 export function Lifelines({ data, palette, day }: LifelinesProps) {
   const selected = useStore((s) => s.selected);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
   // Measured inside the scroll box, so a classic scrollbar does not shift the time scale.
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<Hover | null>(null);
   const gutter = width >= 640 ? 200 : 136;
+  const height = data.lifelines.length * ROW + 2 * PAD;
   const domain = useMemo(() => [new Date(data.start), new Date(data.end)], [data]);
   const ticks = useMemo(() => monthTicks(data.start, data.end, Math.max(1, width - gutter - RIGHT)), [data, width, gutter]);
   const rowIndex = useMemo(() => new Map(data.lifelines.map((row, i) => [row, i])), [data]);
@@ -80,7 +82,7 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
     } as const;
     return {
       width,
-      height: rows.length * ROW + 2 * PAD,
+      height,
       marginTop: PAD,
       marginRight: RIGHT,
       marginBottom: PAD,
@@ -123,7 +125,7 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
         current.length ? Plot.text(current, { ...label, fill: palette.ink, fontWeight: 700 }) : null,
       ],
     };
-  }, [width, gutter, data, domain, ticks, palette, day, selected]);
+  }, [width, height, gutter, data, domain, ticks, palette, day, selected]);
 
   // Plot announces the pointed row with a bubbling `input` event on the figure.
   useEffect(() => {
@@ -151,17 +153,20 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
     };
   }, [ref, rowIndex]);
 
-  // Bring a page selected elsewhere (feed, search) into the scroll box.
+  // Bring a page selected elsewhere (feed, search, deep link) into the scroll box: once per
+  // selection and once the chart is drawn, so a new model leaves the reader's place alone.
   useEffect(() => {
     const box = scrollRef.current;
-    if (!box || !selected) return;
+    if (!selected) scrolledFor.current = null;
+    if (!box || !selected || width <= 0 || scrolledFor.current === selected) return;
     const index = data.lifelines.findIndex((r) => r.id === selected);
     if (index < 0) return;
+    scrolledFor.current = selected;
     const top = PAD + index * ROW;
     if (top < box.scrollTop + ROW || top > box.scrollTop + box.clientHeight - 2 * ROW) {
       box.scrollTo({ top: Math.max(0, top - box.clientHeight / 2), behavior: 'smooth' });
     }
-  }, [selected, data]);
+  }, [selected, data, width]);
 
   const onSelect = (datum: unknown): void => {
     const row = rowIndex.has(datum as Lifeline) ? (datum as Lifeline) : null;
@@ -187,7 +192,8 @@ export function Lifelines({ data, palette, day }: LifelinesProps) {
       </ul>
       <div className="timeline-plot timeline-lifelines-axis">{axisOptions && <PlotFigure options={axisOptions} />}</div>
       <div ref={scrollRef} className="timeline-lifelines-scroll">
-        <div ref={ref} className="timeline-plot timeline-lifelines-chart">
+        {/* A height of its own: Safari resets the scroll when a redraw empties the box for a moment. */}
+        <div ref={ref} className="timeline-plot timeline-lifelines-chart" style={{ height }}>
           {options && <PlotFigure options={options} onSelect={onSelect} />}
           {hover && width > 0 && <LifelineTooltip hover={hover} data={data} palette={palette} width={width} gutter={gutter} />}
         </div>
