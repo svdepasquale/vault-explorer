@@ -180,6 +180,8 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
     // makes it a pinch, which zooms the map and leaves the page where it is.
     let press: { node: string; x: number; y: number; moved: boolean } | null = null;
     sigma.on('downNode', ({ node, event }) => {
+      // Sigma does not report the release of the other buttons.
+      if (event.original instanceof MouseEvent && event.original.button !== 0) return;
       press = { node, x: event.x, y: event.y, moved: false };
       if (!sigma.getCustomBBox()) sigma.setCustomBBox(sigma.getBBox());
     });
