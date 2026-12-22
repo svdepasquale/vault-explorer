@@ -51,6 +51,8 @@ interface RecallState {
   setDraft: (draft: string) => void;
   setTop: (top: TopK) => void;
   run: (vault: string, query: string, top: TopK) => Promise<void>;
+  /** Cut the finished run on screen to its first `top` chunks: retrieve.py ranks first and cuts last, so a new run would return the same ones. */
+  narrow: (top: TopK) => void;
   clearHistory: () => void;
 }
 
@@ -142,6 +144,15 @@ export const useRecall = create<RecallState>((set, get) => ({
       if (get().current?.id !== base.id) return;
       set({ current: { ...base, status: 'error', error: toFailure(err) } });
     }
+  },
+  narrow: (top) => {
+    const { current, history: before } = get();
+    if (current?.status !== 'done' || !current.response || top >= current.top) return;
+    const response = { ...current.response, candidates: current.response.candidates.slice(0, top) };
+    const cut: RecallRun = { ...current, top, response };
+    const history = remember(before, cut.query, top);
+    writeHistory(history);
+    set({ current: cut, lastDone: cut, history });
   },
   clearHistory: () => {
     writeHistory([]);

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { KIND_LABELS, type Page, type RecallCandidate } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { useDerived } from '../../app/derived.ts';
@@ -19,7 +19,7 @@ import {
   type Domain,
   type StrategyInfo,
 } from './reading.ts';
-import type { RecallRun } from './recallStore.ts';
+import { CLAUDE_TOP, type RecallRun } from './recallStore.ts';
 import { ScoreCell } from './ScoreCell.tsx';
 import { useTip } from './Tip.tsx';
 
@@ -324,7 +324,10 @@ export function RecallResults({ run, stale }: { run: RecallRun; stale: boolean }
           </div>
           <ol className={`recall-list${hasScore ? '' : ' is-single'}`}>
             {candidates.map((c, i) => (
-              <ResultRow key={`${run.id}:${c.chunkId ?? c.path}`} candidate={c} rank={i + 1} ctx={ctx} />
+              <Fragment key={`${run.id}:${c.chunkId ?? c.path}`}>
+                {i === CLAUDE_TOP && <li className="recall-cut">Claude reads up to here</li>}
+                <ResultRow candidate={c} rank={i + 1} ctx={ctx} />
+              </Fragment>
             ))}
           </ol>
         </>

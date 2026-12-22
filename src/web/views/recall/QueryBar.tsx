@@ -26,9 +26,11 @@ export function QueryBar({ vault, enabled }: { vault: string; enabled: boolean }
   const chooseTop = (k: TopK): void => {
     const state = useRecall.getState();
     state.setTop(k);
-    // Same question at another depth: run it straight away.
+    // Same question at another depth: cut the list on screen, or run it straight away for a longer one.
     const shown = state.current;
-    if (shown?.status === 'done' && shown.vault === vault && shown.query === draft.trim() && shown.top !== k) start(draft, k);
+    if (shown?.status !== 'done' || shown.vault !== vault || shown.query !== draft.trim()) return;
+    if (k < shown.top) state.narrow(k);
+    else if (k > shown.top) start(draft, k);
   };
 
   const rerun = (query: string, k: TopK): void => {
