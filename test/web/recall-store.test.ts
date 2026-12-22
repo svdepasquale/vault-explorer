@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecallCandidate, RecallResponse } from '../../src/shared/model.ts';
-import { useRecall } from '../../src/web/views/recall/recallStore.ts';
+import { CLAUDE_TOP, useRecall } from '../../src/web/views/recall/recallStore.ts';
 
 const candidate = (n: number): RecallCandidate => ({
   pageId: `entities/p${n}`,
@@ -27,6 +27,21 @@ beforeEach(() => {
   useRecall.setState({ current: null, lastDone: null, history: [] });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe('top', () => {
+  const freshTop = async (saved: string | null): Promise<number> => {
+    vi.stubGlobal('localStorage', { getItem: (key: string) => (key === 'vault-explorer.recall.top' ? saved : null) });
+    vi.resetModules();
+    const { useRecall: fresh } = await import('../../src/web/views/recall/recallStore.ts');
+    return fresh.getState().top;
+  };
+
+  it('starts at the depth Claude reads, until another choice is saved', async () => {
+    expect(await freshTop(null)).toBe(CLAUDE_TOP);
+    expect(await freshTop('7')).toBe(CLAUDE_TOP);
+    expect(await freshTop('8')).toBe(8);
+  });
+});
 
 describe('narrow', () => {
   it('cuts the run on screen without another query, and the state around it follows', async () => {

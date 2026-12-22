@@ -4,9 +4,10 @@ import { api, ApiFailure } from '../../app/api.ts';
 
 export const TOP_CHOICES = [3, 5, 8, 12] as const;
 export type TopK = (typeof TOP_CHOICES)[number];
-export const DEFAULT_TOP: TopK = 5;
 /** Claude's own retrieval protocol asks for the top 3 chunks. */
 export const CLAUDE_TOP: TopK = 3;
+/** The view asks what Claude would remember, so it starts from what Claude reads. */
+export const DEFAULT_TOP: TopK = CLAUDE_TOP;
 /** The server rejects longer queries. */
 export const MAX_QUERY_CHARS = 500;
 
