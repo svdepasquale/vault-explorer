@@ -54,7 +54,7 @@ const MIN_REGION = 4;
 const STEP = 40;
 
 /** The map shows what the vault knows today: archived pages, old rollups and indexes stay off it. */
-export function onMap(derived: Derived, id: string): boolean {
+function onMap(derived: Derived, id: string): boolean {
   const page = derived.pageById.get(id);
   return page !== undefined && page.indexed && page.kind !== 'nav' && page.kind !== 'fold';
 }

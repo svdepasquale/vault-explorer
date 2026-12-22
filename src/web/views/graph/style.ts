@@ -7,14 +7,24 @@ import type { EdgeAttrs, VaultGraph } from './build.ts';
 
 // Styling and visibility rules shared by the 2D (sigma) and 3D renderers.
 
+/** Above this many changed pages their names cover each other: they are left to the pointer and the Labels setting. */
+const CHANGED_NAMES_MAX = 25;
+
 /** The pages lit by the store's highlight, as page id → rank. */
-export type LitPages = { query: string; ranks: Record<string, number> } | { since: string; ranks: Record<string, number> };
+export type LitPages =
+  | { query: string; ranks: Record<string, number> }
+  /** `named`: few enough of them are drawn to write their names. */
+  | { since: string; ranks: Record<string, number>; named: boolean };
 
 /** The pages a highlight is about, now: those of a "since" are counted again when commits land. */
-export function litPages(highlight: Highlight | null, derived: Derived): LitPages | null {
+export function litPages(highlight: Highlight | null, derived: Derived, visible: Set<string>): LitPages | null {
   if (!highlight || 'query' in highlight) return highlight;
   const pages = changedPages(commitsSince(derived.model.commits, highlight.since), derived.pageById);
-  return { since: highlight.since.date, ranks: Object.fromEntries(pages.map((page) => [page.id, 1])) };
+  return {
+    since: highlight.since.date,
+    ranks: Object.fromEntries(pages.map((page) => [page.id, 1])),
+    named: pages.filter((page) => visible.has(page.id)).length <= CHANGED_NAMES_MAX,
+  };
 }
 
 export interface StyleContext {
@@ -186,9 +196,6 @@ export interface NodeLook {
   z: number;
 }
 
-/** Above this many changed pages their names cover each other: they are left to the pointer and the Labels setting. */
-const CHANGED_NAMES_MAX = 25;
-
 /** Final look of a visible node: base color, then recall lens, focus or time-travel emphasis. */
 export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   const look: NodeLook = { color: baseColor(page, ctx), forceLabel: false, dimmed: false, sizeBoost: 0, labelPrefix: '', z: 1 };
@@ -198,7 +205,7 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
     if (rank !== undefined) {
       const ranked = 'query' in ctx.highlight;
       if (ranked) look.labelPrefix = `${rank}. `;
-      look.forceLabel = ranked || Object.keys(ctx.highlight.ranks).filter((id) => ctx.visible.has(id)).length <= CHANGED_NAMES_MAX;
+      look.forceLabel = 'query' in ctx.highlight || ctx.highlight.named;
       look.sizeBoost = 3;
       look.z = 3;
     } else {

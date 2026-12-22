@@ -4,11 +4,11 @@ import { useDerived } from '../../app/derived.ts';
 import { FRESHNESS_BUCKETS, freshnessBucket } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import { usePalette } from '../../app/theme.ts';
-import { onMap } from './regions.ts';
+import type { RegionMap } from './regions.ts';
 import { matchesEmphasis } from './style.ts';
 
 /** Legend for the active color mode; kind rows double as visibility toggles. */
-export function GraphLegend({ visible }: { visible: Set<string> }) {
+export function GraphLegend({ visible, map }: { visible: Set<string>; map: RegionMap | null }) {
   const derived = useDerived();
   const settings = useStore((s) => s.graph);
   const updateGraph = useStore((s) => s.updateGraph);
@@ -56,7 +56,7 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
     );
   } else {
     rows = PAGE_KINDS.map((kind) => {
-      const total = pages.filter((p) => p.kind === kind && (settings.dimension !== 'map' || onMap(derived, p.id))).length;
+      const total = pages.filter((p) => p.kind === kind && (!map || map.cells.has(p.id))).length;
       if (!total) return null;
       const hidden = settings.hiddenKinds.includes(kind);
       return (
@@ -80,7 +80,7 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
   return (
     <div className="graph-legend card" role="group" aria-label="Legend">
       <ul className="legend-list">{rows}</ul>
-      {settings.dimension !== 'map' && (
+      {!map && (
         <ul className="legend-list legend-edges">
           <li className="legend-row">
             <svg width="26" height="10" aria-hidden="true">
@@ -112,8 +112,10 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
           )}
         </ul>
       )}
-      {settings.dimension === 'map' && (
-        <p className="legend-note">Regions are pages that link to each other. Archived pages, rollups and indexes are left out.</p>
+      {map && (
+        <p className="legend-note">
+          Regions are pages that link to each other. Archived pages, rollups, indexes and pages without links are left out.
+        </p>
       )}
       {settings.colorBy === 'kind' && <p className="legend-note">Size = pages linking here. Gray kinds share one hue; labels name them.</p>}
     </div>

@@ -97,10 +97,14 @@ export default function RegionMap({ graph, map, ctx, onReady }: RegionMapProps) 
     if (size && !view) showRef.current(map.bounds, false);
   }, [size, view, map]);
 
-  // A page selected elsewhere (search, panel links) is brought into view if it is off-screen.
+  // A page selected elsewhere (search, panel links) is brought into view if it is off-screen:
+  // once, or every live reload would take the view back to it.
+  const broughtRef = useRef<string | null>(null);
   const viewRef = useRef({ view, size });
   viewRef.current = { view, size };
   useEffect(() => {
+    if (broughtRef.current === selected) return;
+    broughtRef.current = selected;
     const cell = selected === null ? undefined : map.cells.get(selected);
     const now = viewRef.current;
     if (!cell || !now.view || !now.size || !svgRef.current) return;

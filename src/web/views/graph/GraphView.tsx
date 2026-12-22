@@ -43,7 +43,6 @@ export default function GraphView() {
     cameraRef.current = api;
   }, []);
 
-  const highlight = useMemo(() => (derived ? litPages(asked, derived) : null), [asked, derived]);
   const root = derived?.model.vault.root ?? '';
   const positions = useMemo(() => positionsFor(root), [root]);
   const graph = useMemo(() => {
@@ -59,9 +58,12 @@ export default function GraphView() {
 
   const visible = useMemo(() => {
     if (!graph || !derived) return new Set<string>();
-    const pages = computeVisible(graph, derived, settings, selected, time);
-    return map ? new Set([...pages].filter((id) => map.cells.has(id))) : pages;
+    if (!map) return computeVisible(graph, derived, settings, selected, time);
+    // The neighbourhood of a page that is not on the map would leave a few cells, or none, and nothing to say why.
+    const narrowed = selected !== null && map.cells.has(selected) ? settings : { ...settings, focusDepth: 0 };
+    return new Set([...computeVisible(graph, derived, narrowed, selected, time)].filter((id) => map.cells.has(id)));
   }, [graph, derived, settings, selected, time, map]);
+  const highlight = useMemo(() => (derived ? litPages(asked, derived, visible) : null), [asked, derived, visible]);
 
   const ctx = useMemo<Omit<StyleContext, 'hovered' | 'near'> | null>(
     () => (derived ? { derived, settings, selected, highlight, palette, time, visible } : null),
@@ -115,7 +117,7 @@ export default function GraphView() {
         />
       )}
       <GraphControls visibleNodes={visible.size} visibleEdges={visibleEdges} onFit={() => cameraRef.current?.fit()} onRelayout={relayout} />
-      <GraphLegend visible={visible} />
+      <GraphLegend visible={visible} map={map} />
       {highlight && (
         <div className="graph-banner" role="status">
           {'query' in highlight ? (

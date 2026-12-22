@@ -99,7 +99,7 @@ describe('changed pages on the graph', () => {
 
   it('lights them up like recall hits, without a rank before the name', () => {
     const ranks = { 'entities/a': 1, 'entities/b': 1 };
-    const changed = looks({ since: '2026-03-01T10:00:00Z', ranks });
+    const changed = looks({ since: '2026-03-01T10:00:00Z', ranks, named: true });
     expect(changed.page('a')).toMatchObject({ color: palette.kind.entity, dimmed: false, labelPrefix: '' });
     expect(changed.page('c')).toMatchObject({ color: palette.dim, dimmed: true });
     expect([changed.edge('a', 'b'), changed.edge('b', 'c')]).toEqual([false, true]);
@@ -111,7 +111,7 @@ describe('changed pages on the graph', () => {
     const many = derive(webModel({ pages: [...ids.map((id) => webPage(id)), webPage('meta/aside', { kind: 'meta' })] }));
     const settings: GraphSettings = { ...DEFAULT_GRAPH, hiddenKinds: ['meta'] };
     const visible = computeVisible(buildGraph(many), many, settings, null, null);
-    const named = (highlight: LitPages) => {
+    const named = (highlight: LitPages | null) => {
       const ctx = {
         derived: many,
         settings,
@@ -125,18 +125,21 @@ describe('changed pages on the graph', () => {
       };
       return nodeLook(many.pageById.get('entities/p0') as Page, ctx).forceLabel;
     };
-    const ranks = (list: string[]) => Object.fromEntries(list.map((id) => [id, 1]));
-    const since = '2026-03-01T10:00:00Z';
-    expect([named({ since, ranks: ranks(ids.slice(0, 25)) }), named({ since, ranks: ranks(ids) })]).toEqual([true, false]);
-    expect(named({ query: 'q', ranks: ranks(ids) })).toBe(true);
+    const changed = (list: string[]) => {
+      const changes = list.map((id): CommitChange => ({ status: 'M', id }));
+      const now = { ...many, model: { ...many.model, commits: [commit(1), commit(2, changes)] } };
+      return litPages({ since: { hash: 'c1', date: '2026-03-01T10:00:00+01:00' } }, now, visible);
+    };
+    expect([named(changed(ids.slice(0, 25))), named(changed(ids))]).toEqual([true, false]);
+    expect(named({ query: 'q', ranks: Object.fromEntries(ids.map((id) => [id, 1])) })).toBe(true);
     // A page that is not drawn has no name to write.
-    expect(named({ since, ranks: ranks([...ids.slice(0, 25), 'meta/aside']) })).toBe(true);
+    expect(named(changed([...ids.slice(0, 25), 'meta/aside']))).toBe(true);
   });
 
   it('follows the commits that land while the graph is open', () => {
     const since = { hash: 'c1', date: '2026-03-01T10:00:00+01:00' };
     const commits = [commit(1, [{ status: 'M', id: 'entities/a' }]), commit(2, [{ status: 'M', id: 'entities/b' }])];
-    const lit = (list: Commit[]) => litPages({ since }, derive({ ...model, commits: list }))?.ranks;
+    const lit = (list: Commit[]) => litPages({ since }, derive({ ...model, commits: list }), new Set())?.ranks;
     expect(lit(commits)).toEqual({ 'entities/b': 1 });
     expect(lit([...commits, commit(3, [{ status: 'M', id: 'entities/c' }])])).toEqual({ 'entities/b': 1, 'entities/c': 1 });
   });
