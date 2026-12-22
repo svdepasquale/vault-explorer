@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Sigma from 'sigma';
-import { EdgeArrowProgram, EdgeRectangleProgram } from 'sigma/rendering';
+import { createEdgeArrowProgram, EdgeArrowProgram, EdgeDoubleArrowProgram, EdgeRectangleProgram } from 'sigma/rendering';
 import type { EdgeDisplayData, NodeDisplayData } from 'sigma/types';
 import type { Palette } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import type { EdgeAttrs, NodeAttrs, Positions, VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
-import { edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
+import { edgeArrow, edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface LabelData {
   x: number;
@@ -54,6 +54,13 @@ function drawHover(context: CanvasRenderingContext2D, data: LabelData & { color:
   context.fillText(data.label, x + 2, y + size + 1);
 }
 
+/** The arrow program fed with the ends swapped: the head sits at the source. */
+class EdgeBackArrowProgram extends createEdgeArrowProgram<NodeAttrs, EdgeAttrs>() {
+  override process(edge: number, offset: number, source: NodeDisplayData, target: NodeDisplayData, data: EdgeDisplayData): void {
+    super.process(edge, offset, target, source, data);
+  }
+}
+
 const FONT = 'system-ui, -apple-system, sans-serif';
 /** Sigma's double-click window, and how long a single click waits before opening the panel. */
 const DOUBLE_CLICK_MS = 300;
@@ -97,7 +104,12 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
       enableEdgeEvents: true,
       zIndex: true,
       defaultEdgeType: 'line',
-      edgeProgramClasses: { line: EdgeRectangleProgram, arrow: EdgeArrowProgram },
+      edgeProgramClasses: {
+        line: EdgeRectangleProgram,
+        arrow: EdgeArrowProgram,
+        arrowBack: EdgeBackArrowProgram,
+        arrowBoth: EdgeDoubleArrowProgram,
+      },
       labelFont: FONT,
       labelSize: 12,
       labelWeight: '500',
@@ -135,7 +147,7 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
         const { color, dimmed } = edgeColor(data, v.typed, source, target, style);
         const out: Partial<EdgeDisplayData> = {
           ...data,
-          type: v.typed ? 'arrow' : 'line',
+          type: v.typed ? edgeArrow(data, source, style.settings, style.time) : 'line',
           size: v.typed ? data.size : 0.6 + 0.25 * Math.log2(1 + data.body),
           color,
           zIndex: dimmed ? 0 : 1,

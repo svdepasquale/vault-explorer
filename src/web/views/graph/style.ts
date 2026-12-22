@@ -1,4 +1,4 @@
-import { isOneSided, type Page } from '../../../shared/model.ts';
+import { isOneSided, type Page, type Relation } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { freshnessBucket, type Palette } from '../../app/palette.ts';
 import type { GraphSettings, Highlight } from '../../app/store.ts';
@@ -55,6 +55,30 @@ export function edgeVisibility(attrs: EdgeAttrs, settings: GraphSettings, time: 
       : existed(attrs.typedSince));
   const body = settings.showBodyLinks && !settings.predicate && (attrs.body > 0 || attrs.related) && existed(attrs.bodySince);
   return { typed, body };
+}
+
+/** The relations of a typed edge actually drawn under the predicate filter and the time cursor. */
+function drawnRelations(attrs: EdgeAttrs, settings: GraphSettings, time: number | null): Relation[] {
+  return attrs.relations.filter((r) => {
+    if (settings.predicate && r.predicate !== settings.predicate) return false;
+    const since = attrs.predicateSince[r.predicate] ?? null;
+    return time === null || since === null || since <= time;
+  });
+}
+
+/**
+ * Which ends of a visible typed edge carry an arrowhead. A pair has one edge, stored in the
+ * direction of its first relation, but the relations drawn may run the other way, or both.
+ */
+export function edgeArrow(
+  attrs: EdgeAttrs,
+  source: string,
+  settings: GraphSettings,
+  time: number | null,
+): Exclude<EdgeAttrs['type'], 'line'> {
+  const drawn = drawnRelations(attrs, settings, time);
+  if (!drawn.some((r) => r.from !== source)) return 'arrow';
+  return drawn.some((r) => r.from === source) ? 'arrowBoth' : 'arrowBack';
 }
 
 /** Pages shown under the filters and the time cursor, narrowed to the focus neighbourhood when set. */
@@ -186,15 +210,8 @@ export function edgeColor(
   target: string,
   ctx: StyleContext,
 ): { color: string; dimmed: boolean } {
-  // Only the relations actually drawn under the predicate filter and the time cursor decide the one-sided colour.
-  const drawn = attrs.relations.filter(
-    (r) =>
-      (!ctx.settings.predicate || r.predicate === ctx.settings.predicate) &&
-      (ctx.time === null ||
-        (attrs.predicateSince[r.predicate] ?? null) === null ||
-        (attrs.predicateSince[r.predicate] as number) <= ctx.time),
-  );
-  const asym = drawn.some(isOneSided);
+  // Only the relations drawn decide the one-sided colour.
+  const asym = drawnRelations(attrs, ctx.settings, ctx.time).some(isOneSided);
   let color = typed ? (ctx.settings.showAsymmetric && asym ? ctx.palette.status.warning : ctx.palette.typedEdge) : ctx.palette.bodyEdge;
   let dimmed = false;
   if (ctx.highlight) {

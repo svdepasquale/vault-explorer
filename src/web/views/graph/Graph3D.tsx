@@ -24,7 +24,7 @@ import type { Palette } from '../../app/palette.ts';
 import { type GraphSettings, useStore } from '../../app/store.ts';
 import type { EdgeAttrs, Positions, VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
-import { edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
+import { edgeArrow, edgeColor, edgeVisibility, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface Node3D {
   id: string;
@@ -47,6 +47,8 @@ interface Link3D {
   target: string | Node3D;
   attrs: EdgeAttrs;
   typed: boolean;
+  /** The second arrowhead of a pair related both ways: its line is already drawn by the first link. */
+  headOnly: boolean;
 }
 
 type Instance = ForceGraph3DInstance<Node3D, Link3D>;
@@ -386,7 +388,7 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
       })
       .linkOpacity(0.55)
       // Galaxy filaments are plain additive lines: no cylinders, no arrow cones.
-      .linkWidth((l) => (!galaxy && l.typed ? 0.55 : 0))
+      .linkWidth((l) => (!galaxy && l.typed && !l.headOnly ? 0.55 : 0))
       .linkDirectionalArrowLength((l) => (!galaxy && l.typed ? 3.2 : 0))
       .linkDirectionalArrowRelPos(1)
       .linkCurvature(galaxy ? 0.25 : 0)
@@ -492,13 +494,17 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
       if (!ctx.visible.has(source) || !ctx.visible.has(target)) return;
       const v = edgeVisibility(attrs, ctx.settings, ctx.time);
       if (!v.typed && !v.body) return;
-      links.push({ key, source, target, attrs, typed: v.typed });
+      // The arrowhead sits at a link's target, so a relation against the stored direction swaps
+      // the ends. The galaxy draws no arrowheads: its links keep the stored direction.
+      const arrow = v.typed && !galaxy ? edgeArrow(attrs, source, ctx.settings, ctx.time) : 'arrow';
+      if (arrow !== 'arrowBack') links.push({ key, source, target, attrs, typed: v.typed, headOnly: false });
+      if (arrow !== 'arrow') links.push({ key, source: target, target: source, attrs, typed: v.typed, headOnly: arrow === 'arrowBoth' });
     });
-    const key = `${nodes.map((n) => n.id).join('\n')}\u0000${links.map((l) => `${l.key}:${l.typed ? 1 : 0}`).join('\n')}`;
+    const key = `${nodes.map((n) => n.id).join('\n')}\u0000${links.map((l) => `${l.key}:${l.typed ? 1 : 0}:${l.source}`).join('\n')}`;
     if (membershipRef.current.graph === graph && membershipRef.current.key === key) return;
     membershipRef.current = { graph, key };
     fg.graphData({ nodes, links });
-  }, [graph, ctx.visible, ctx.settings, ctx.time, positions]);
+  }, [graph, ctx.visible, ctx.settings, ctx.time, positions, galaxy]);
 
   // Looks: colors, sizes, edge colors, labels. Accessor updates repaint existing objects;
   // labels are updated in place.

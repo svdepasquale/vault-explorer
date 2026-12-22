@@ -32,7 +32,8 @@ export interface EdgeAttrs {
   weight: number;
   size: number;
   color: string;
-  type: 'arrow' | 'line';
+  /** The head at the target, at the source, or at both ends; the renderers pick it from the relations drawn. */
+  type: 'line' | 'arrow' | 'arrowBack' | 'arrowBoth';
 }
 
 export type VaultGraph = Graph<NodeAttrs, EdgeAttrs>;
