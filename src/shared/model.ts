@@ -126,13 +126,13 @@ export interface Relation {
   declaredOnFrom: boolean;
   /** `to` declares `inverse: [[from]]`. */
   declaredOnTo: boolean;
-  /** The schema defines an inverse, so both pages should declare the edge. */
+  /** The schema defines an inverse, so two entity/source pages should both declare the edge. */
   hasInverse: boolean;
   /** The predicate is part of the schema. */
   known: boolean;
-  /** The schema wants `from` to declare it: the predicate has an inverse and `from` is an entity/source page. */
+  /** The schema wants `from` to declare it: the predicate has an inverse and both ends are entity/source pages. */
   expectedOnFrom: boolean;
-  /** The schema wants `to` to declare the inverse: same rule on the `to` page. */
+  /** The schema wants `to` to declare the inverse: same rule, so it always equals `expectedOnFrom`. */
   expectedOnTo: boolean;
   /** ISO date-time of the first commit that wrote a frontmatter wikilink between the two pages, on either page; null when git cannot tell. */
   since: string | null;
@@ -141,7 +141,7 @@ export interface Relation {
 /**
  * Kinds whose pages carry a typed `relations:` block (vault schema). Meta, profile,
  * runbook and navigation pages use `related:`, so they are never expected to declare
- * an inverse.
+ * an inverse, and a relation with one of them at either end needs one declaration only.
  */
 export const TYPED_RELATION_KINDS: readonly PageKind[] = ['entity', 'source'];
 
@@ -200,7 +200,7 @@ export const HEALTH_CHECKS = {
   'relation-asymmetric': {
     label: 'One-sided relation',
     description:
-      'A predicate with an inverse is declared on one entity/source page only; the schema wants both (meta, profile, runbook and navigation pages use related: instead).',
+      'A predicate with an inverse is declared on only one of two entity/source pages; the schema wants both (with a meta, profile, runbook or navigation page on either side, one declaration is enough).',
   },
   'relation-unknown-predicate': { label: 'Unknown predicate', description: 'The relations block uses a predicate outside the schema.' },
   'related-deprecated': { label: 'related: on entity/source', description: 'Entity and source pages use typed relations:, not related:.' },

@@ -108,10 +108,13 @@ export function KpiRow({ stats, hot }: { stats: OverviewStats; hot: HotSummary |
       <Tile label="Typed relations" value={formatNumber(stats.relations)}>
         {twoSidedShare !== null && (
           <p>
-            <strong>{twoSidedShare}%</strong> on both pages
+            <strong>{twoSidedShare}%</strong> complete
           </p>
         )}
-        <p className="overview-kpi-muted" title="Relations whose predicate has an inverse, so both pages should declare them">
+        <p
+          className="overview-kpi-muted"
+          title="Relations whose predicate has an inverse: two entity or source pages should both declare them, with any other page one declaration is complete"
+        >
           {formatNumber(stats.twoSided)} of {formatNumber(stats.withInverse)} with inverse
         </p>
         {stats.oneSided > 0 && (

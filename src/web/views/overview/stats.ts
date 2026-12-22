@@ -11,6 +11,7 @@ export interface PredicateStat {
   name: string;
   label: string;
   total: number;
+  /** No declaration missing: on both pages, or on one where the schema asks no more. */
   twoSided: number;
   oneSided: number;
   /** One-sided relations whose `from` page declares it (the target lacks the inverse). */

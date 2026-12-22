@@ -46,8 +46,8 @@ function Thresholds() {
           reached through folds/_index by design) and archived pages (<code>index: false</code>) are never flagged.
         </li>
         <li>
-          <strong>{HEALTH_CHECKS['relation-asymmetric'].label}</strong>: a predicate with an inverse belongs on both pages;{' '}
-          {ONE_WAY.join(', ')} have no inverse, so one side is enough.
+          <strong>{HEALTH_CHECKS['relation-asymmetric'].label}</strong>: between two entity or source pages, a predicate with an inverse
+          belongs on both; {ONE_WAY.join(', ')} have no inverse, so one side is enough.
         </li>
       </ul>
     </section>

@@ -208,15 +208,16 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
     }
   }
 
-  // Only entity/source pages carry typed relations, so only they owe an inverse.
+  // Only entity/source pages carry typed relations, so an inverse is owed only between two of them.
   const kindOf = new Map(pages.map((p) => [p.id, p.kind]));
   const typed = (id: string): boolean => {
     const kind = kindOf.get(id);
     return kind !== undefined && TYPED_RELATION_KINDS.includes(kind);
   };
   for (const rel of relationMap.values()) {
-    rel.expectedOnFrom = rel.hasInverse && typed(rel.from);
-    rel.expectedOnTo = rel.hasInverse && typed(rel.to);
+    const owed = rel.hasInverse && typed(rel.from) && typed(rel.to);
+    rel.expectedOnFrom = owed;
+    rel.expectedOnTo = owed;
   }
 
   // ── git history ──────────────────────────────────────────────────────────

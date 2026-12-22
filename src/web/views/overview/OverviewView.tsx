@@ -58,7 +58,7 @@ function PredicateTip({ row }: { row: PredicateRow }) {
         <>
           <div className="overview-tip-line">
             <span className="overview-tip-key is-complete" aria-hidden="true" />
-            {formatNumber(stat.twoSided)} on both pages
+            {formatNumber(stat.twoSided)} complete
           </div>
           {stat.oneSided > 0 && (
             <div className="overview-tip-line">
@@ -312,7 +312,7 @@ export default function OverviewView() {
                   labelHeader="Predicate"
                   valueHeader="Relations"
                   columns={[
-                    { header: 'Both pages', cell: (r) => (r.stat.hasInverse ? formatNumber(r.stat.twoSided) : '—') },
+                    { header: 'Complete', cell: (r) => (r.stat.hasInverse ? formatNumber(r.stat.twoSided) : '—') },
                     { header: 'One-sided', cell: (r) => (r.stat.hasInverse ? formatNumber(r.stat.oneSided) : '—') },
                   ]}
                   onPick={(row) => {

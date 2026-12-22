@@ -5,14 +5,14 @@ import { SeverityBadge } from '../../components/SeverityBadge.tsx';
 import { oneSided, relationSymmetry, type SymmetryRow } from './issues.ts';
 
 function describe(row: SymmetryRow): string {
-  const parts = [`${row.both} on both pages`];
+  const parts = [`${row.both} complete`];
   if (row.forwardOnly) parts.push(`${row.forwardOnly} missing ${row.inverse}: on the target`);
   if (row.inverseOnly) parts.push(`${row.inverseOnly} missing ${row.predicate}: on the source`);
   return `${row.predicate} ⇄ ${row.inverse}: ${row.total} relations, ${parts.join(', ')}`;
 }
 
 /**
- * Typed relations per predicate with an inverse: how many are declared on one page only.
+ * Typed relations per predicate with an inverse: how many miss a declaration the schema wants.
  * The one-sided segment sits on the baseline so rows compare on a common edge.
  */
 export function SymmetryCard({ relations, onPick }: { relations: readonly Relation[]; onPick: (predicate: string) => void }) {
@@ -36,12 +36,12 @@ export function SymmetryCard({ relations, onPick }: { relations: readonly Relati
           </li>
           <li>
             <span className="health-swatch health-both" aria-hidden="true" />
-            Both pages
+            Complete
           </li>
         </ul>
       </div>
       <p className="health-note">
-        {formatNumber(flagged)} of {formatNumber(total)} relations whose predicate has an inverse are declared on one page only.
+        {formatNumber(flagged)} of {formatNumber(total)} relations whose predicate has an inverse miss a declaration the schema wants.
       </p>
       <table className="health-sym-table">
         <caption className="health-sr-only">One-sided relations per predicate</caption>

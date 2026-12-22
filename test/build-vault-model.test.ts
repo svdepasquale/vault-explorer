@@ -551,3 +551,42 @@ describe('buildVaultModel — body links and relations to the same page dated ap
     expect(link('meta/m', 'entities/b')).toMatchObject({ body: 1, related: true, since: C1 });
   });
 });
+
+describe('buildVaultModel — which pages owe a typed relation', () => {
+  let root: string;
+  let model: VaultModel;
+  const { relation } = finder(() => model);
+
+  beforeAll(async () => {
+    root = await makeTempDir('owed');
+    const page = (type: string, relations = ''): string => `---\nname: Page\ndescription: d\ntype: ${type}\ntags: [t]\n${relations}---\n`;
+    await write(root, 'wiki/entities/app.md', page('entity', 'relations:\n  monitored_by: ["[[probe]]"]\n'));
+    await write(root, 'wiki/entities/probe.md', page('entity'));
+    await write(root, 'wiki/runbooks/restart.md', page('meta', 'relations:\n  references: ["[[app]]"]\n  hosts: ["[[probe]]"]\n'));
+    model = await buildVaultModel(root, { now: NOW });
+  });
+
+  afterAll(() => removeTempDir(root));
+
+  it('expects nothing back from an entity that a runbook declares a relation on', () => {
+    expect(relation('runbooks/restart', 'references', 'entities/app')).toMatchObject({
+      declaredOnFrom: true,
+      hasInverse: true,
+      expectedOnFrom: false,
+      expectedOnTo: false,
+    });
+    // Same through the inverse name, where the entity is the canonical source.
+    expect(relation('entities/probe', 'hosted_on', 'runbooks/restart')).toMatchObject({
+      declaredOnTo: true,
+      hasInverse: true,
+      expectedOnFrom: false,
+      expectedOnTo: false,
+    });
+  });
+
+  it('still reports the missing inverse between two entity pages, and only that', () => {
+    expect(model.health.filter((i) => i.check === 'relation-asymmetric').map((i) => [i.page, i.other])).toEqual([
+      ['entities/probe', 'entities/app'],
+    ]);
+  });
+});

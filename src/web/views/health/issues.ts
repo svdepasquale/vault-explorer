@@ -108,6 +108,7 @@ export interface SymmetryRow {
   predicate: string;
   inverse: string;
   total: number;
+  /** No declaration missing: on both pages, or on one where the schema asks no more. */
   both: number;
   /** Declared with the forward name only: the target page lacks `inverse:`. */
   forwardOnly: number;
