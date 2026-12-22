@@ -13,8 +13,8 @@ export interface Palette {
   baseline: string;
   /** De-emphasis fill for nodes/edges outside the current focus. */
   dim: string;
-  // Edge colors are opaque, pre-blended over the surface: sigma's WebGL blending
-  // treats colors as premultiplied, so rgba() edges add up to near-white.
+  // Edge colors are opaque, pre-blended over the surface: translucent ones would
+  // add up where lines cross.
   dimEdge: string;
   bodyEdge: string;
   typedEdge: string;

@@ -31,8 +31,10 @@ vault (wiki/**.md + git) → src/core (parse) → VaultModel (src/shared) → sr
 
 ## Gotchas (each one cost a debugging round)
 
-- **sigma.js v3 blends colors as premultiplied alpha**: `rgba()` edges add up to near-white. Edge colors are opaque hexes pre-blended over the surface (`palette.ts`).
-- **sigma does not see container resizes** (the page panel opening): `Sigma2D` resizes it from a `ResizeObserver`.
+- **sigma chooses the names, `Sigma2D` draws them**: sigma 4's WebGL labels have no halo, and where two cross their texts mix. `display.ts` puts them on a layer that does not exist, so sigma only picks the ones that fit; `Sigma2D` draws them, the ring and the name box on a canvas over the map, after each render.
+- **sigma 4 draws a line at half its size**, with a soft edge that ignores the screen's pixel density: `display.ts` doubles the sizes and `lineLayer` in `Sigma2D` draws the edge. The layer reads two names of sigma's own shader (`v_zone`, `u_pixelRatio`) and no test runs it: after a sigma upgrade, open the 2D map.
+- **sigma's own node drag keeps the graph it was created with** (4.1.2): after `setGraph`, i.e. at every live reload, it moves nodes that are not on screen. `Sigma2D` has its own.
+- **sigma does not see container resizes** (the page panel opening): `Sigma2D` refreshes it from a `ResizeObserver`.
 - ForceAtlas2 in **LinLog** mode on content pages only; navigation pages (`index`, `_index`, `hot`, `log`, `overview`) link to everything and are placed afterwards at their neighbours' centroid. Hidden by default. A remembered position is never moved, so dragged pages stay put and a reload places new pages only; **Re-layout** recomputes the whole map.
 - **A hash-only navigation does not reload the page**: after `npm run build`, reload explicitly to see the new bundle.
 - `git log -p` prints a tab after file names containing spaces (`+++ b/a b.md\t`); link dates follow a page through renames via the lineages in `readLinkHistory` (`src/core/git.ts`).
