@@ -1,7 +1,7 @@
 import { isOneSided, type Page, type Relation } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { freshnessBucket, type Palette } from '../../app/palette.ts';
-import type { GraphSettings, Highlight } from '../../app/store.ts';
+import { hiddenOnGraph, type GraphSettings, type Highlight } from '../../app/store.ts';
 import type { EdgeAttrs, VaultGraph } from './build.ts';
 
 // Styling and visibility rules shared by the 2D (sigma) and 3D renderers.
@@ -96,8 +96,7 @@ export function computeVisible(
       if (born !== null && born > time) continue;
     }
     // The focused page itself passes the kind/archive filters (its neighbours do not).
-    const filtered = settings.hiddenKinds.includes(page.kind) || (!page.indexed && !settings.showArchived && page.kind !== 'nav');
-    if (filtered && !(settings.focusDepth > 0 && page.id === selected)) continue;
+    if (hiddenOnGraph(page, settings) && !(settings.focusDepth > 0 && page.id === selected)) continue;
     visible.add(page.id);
   }
   if (!selected || settings.focusDepth <= 0 || !visible.has(selected)) return visible;
@@ -176,6 +175,9 @@ export interface NodeLook {
   z: number;
 }
 
+/** Above this many changed pages their names cover each other: they are left to the pointer and the Labels setting. */
+const CHANGED_NAMES_MAX = 25;
+
 /** Final look of a visible node: base color, then recall lens, focus or time-travel emphasis. */
 export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   const look: NodeLook = { color: baseColor(page, ctx), forceLabel: false, dimmed: false, sizeBoost: 0, labelPrefix: '', z: 1 };
@@ -183,8 +185,9 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   if (ctx.highlight) {
     const rank = ctx.highlight.ranks[page.id];
     if (rank !== undefined) {
-      look.labelPrefix = `${rank}. `;
-      look.forceLabel = true;
+      const ranked = 'query' in ctx.highlight;
+      if (ranked) look.labelPrefix = `${rank}. `;
+      look.forceLabel = ranked || Object.keys(ctx.highlight.ranks).length <= CHANGED_NAMES_MAX;
       look.sizeBoost = 3;
       look.z = 3;
     } else {

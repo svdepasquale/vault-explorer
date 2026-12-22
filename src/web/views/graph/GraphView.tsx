@@ -107,9 +107,16 @@ export default function GraphView() {
       <GraphLegend visible={visible} />
       {highlight && (
         <div className="graph-banner" role="status">
-          <span>
-            Recall lens: <strong>“{highlight.query}”</strong> — {plural(Object.keys(highlight.ranks).length, 'page')}
-          </span>
+          {'query' in highlight ? (
+            <span>
+              Recall lens: <strong>“{highlight.query}”</strong> — {plural(Object.keys(highlight.ranks).length, 'page')}
+            </span>
+          ) : (
+            <span>
+              Changed since <strong>{formatDate(highlight.since)}</strong> —{' '}
+              {plural(Object.keys(highlight.ranks).filter((id) => visible.has(id)).length, 'page')}
+            </span>
+          )}
           <button type="button" className="btn btn-small" onClick={() => setHighlight(null)}>
             Clear
           </button>

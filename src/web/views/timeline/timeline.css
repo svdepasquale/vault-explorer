@@ -424,6 +424,22 @@
   max-width: 45%;
 }
 
+.timeline-feed-since {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-feed-since > :first-child {
+  flex: 1;
+}
+
+.timeline-feed-since-none {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
 .timeline-feed-active {
   display: flex;
   flex-wrap: wrap;

@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import type { ChangeStatus, Commit, CommitChange } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { commitUrl, formatNumber, plural, shortLabel } from '../../app/format.ts';
+import { commitsSince, useSeen } from '../../app/seen.ts';
 import { PageLink } from '../../components/PageLink.tsx';
 import { formatDay, formatTime, GROUP_LABELS, GROUPS, isGroup, type Group, type TimelineData } from './data.ts';
+import { SinceVisit } from './SinceVisit.tsx';
 
 const PAGE_SIZE = 50;
 const CHIPS_SHOWN = 10;
@@ -78,29 +80,34 @@ interface EventFeedProps {
   onDay: (day: string | null) => void;
 }
 
-/** Newest-first commit list with text, kind and day filters. */
+/** Newest-first commit list with text, kind, day and "since your last visit" filters. */
 export function EventFeed({ data, derived, day, onDay }: EventFeedProps) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Group | 'all'>('all');
-  const filterKey = `${day ?? ''}|${group}|${query}`;
+  const commits = derived.model.commits;
+  const [seen, markSeen] = useSeen(derived.model.vault.root);
+  const fresh = useMemo(() => (seen ? commitsSince(commits, seen) : []), [commits, seen]);
+  const [onlyFresh, setOnlyFresh] = useState(false);
+  const only = onlyFresh && fresh.length > 0;
+  const filterKey = `${day ?? ''}|${group}|${query}|${only}`;
   // Paging restarts whenever the filters change, without an effect round-trip.
   const [paging, setPaging] = useState({ key: filterKey, limit: PAGE_SIZE });
   const limit = paging.key === filterKey ? paging.limit : PAGE_SIZE;
-  const commits = derived.model.commits;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const wanted = only ? new Set(fresh) : null;
     const out: number[] = [];
     for (let i = commits.length - 1; i >= 0; i--) {
       const commit = commits[i];
-      if (!commit) continue;
+      if (!commit || (wanted && !wanted.has(commit))) continue;
       if (day && data.commitDay[i] !== day) continue;
       if (group !== 'all' && !data.commitGroups[i]?.has(group)) continue;
       if (q && !matches(commit, q)) continue;
       out.push(i);
     }
     return out;
-  }, [commits, data, day, group, query]);
+  }, [commits, data, day, group, query, only, fresh]);
 
   const shown = filtered.slice(0, limit);
   const remote = derived.model.vault.remote;
@@ -141,6 +148,17 @@ export function EventFeed({ data, derived, day, onDay }: EventFeedProps) {
           ))}
         </select>
       </div>
+      <SinceVisit
+        derived={derived}
+        seen={seen}
+        fresh={fresh}
+        only={only}
+        onOnly={setOnlyFresh}
+        onMark={(mark) => {
+          markSeen(mark);
+          setOnlyFresh(false);
+        }}
+      />
       {day && (
         <div className="timeline-feed-active">
           <span className="timeline-filter-chip">
@@ -160,7 +178,7 @@ export function EventFeed({ data, derived, day, onDay }: EventFeedProps) {
       <div className="timeline-feed-scroll">
         {shown.length === 0 ? (
           <p className="timeline-empty">
-            {day && !query && group === 'all' ? 'No commits on this day.' : 'No commits match these filters.'}
+            {day && !query && !only && group === 'all' ? 'No commits on this day.' : 'No commits match these filters.'}
           </p>
         ) : (
           <ol className="timeline-events">

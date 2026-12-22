@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PageKind, StatusResponse, VaultModel } from '../../shared/model.ts';
+import type { Page, PageKind, StatusResponse, VaultModel } from '../../shared/model.ts';
 import { api, ApiFailure } from './api.ts';
 
 export const VIEWS = [
@@ -39,11 +39,15 @@ export interface GraphSettings {
   focusDepth: number;
 }
 
-/** Recall-lens result painted over the graph: page id → rank (1-based). */
-export interface Highlight {
-  query: string;
-  ranks: Record<string, number>;
-}
+/** Whether the legend or the archive filter keeps a page off the graph. */
+export const hiddenOnGraph = (page: Page, graph: GraphSettings): boolean =>
+  graph.hiddenKinds.includes(page.kind) || (!page.indexed && !graph.showArchived && page.kind !== 'nav');
+
+/**
+ * Pages lit over the graph while the rest is faded: the hits of a recall query, as page id → rank
+ * (1-based), or the pages changed since the last visit (its date), which are not ranked.
+ */
+export type Highlight = { query: string; ranks: Record<string, number> } | { since: string; ranks: Record<string, number> };
 
 interface AppState {
   status: StatusResponse | null;
