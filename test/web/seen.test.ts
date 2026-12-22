@@ -5,9 +5,9 @@ import type { Commit, CommitChange, Page } from '../../src/shared/model.ts';
 import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
 import { changedPages, commitsSince, loadSeen, saveSeen } from '../../src/web/app/seen.ts';
-import { DEFAULT_GRAPH, hiddenOnGraph, type Highlight } from '../../src/web/app/store.ts';
+import { DEFAULT_GRAPH, type GraphSettings, hiddenOnGraph } from '../../src/web/app/store.ts';
 import { buildGraph } from '../../src/web/views/graph/build.ts';
-import { computeVisible, edgeColor, nodeLook, withHover } from '../../src/web/views/graph/style.ts';
+import { computeVisible, edgeColor, type LitPages, litPages, nodeLook, withHover } from '../../src/web/views/graph/style.ts';
 import { SinceVisit } from '../../src/web/views/timeline/SinceVisit.tsx';
 import { link, webModel, webPage } from './model.ts';
 
@@ -88,7 +88,7 @@ describe('changed pages on the graph', () => {
   const graph = buildGraph(derived);
   const palette = PALETTES.light;
 
-  function looks(highlight: Highlight) {
+  function looks(highlight: LitPages) {
     const visible = computeVisible(graph, derived, DEFAULT_GRAPH, null, null);
     const ctx = withHover(graph, { derived, settings: DEFAULT_GRAPH, selected: null, highlight, palette, time: null, visible }, null);
     const page = (id: string) => nodeLook(derived.pageById.get(`entities/${id}`) as Page, ctx);
@@ -107,12 +107,38 @@ describe('changed pages on the graph', () => {
   });
 
   it('writes their names only while there are few enough to read', () => {
-    const ranks = (n: number) =>
-      Object.fromEntries(['entities/a', ...Array.from({ length: n - 1 }, (_, i) => `x/${i}`)].map((id) => [id, 1]));
-    const named = (highlight: Highlight) => looks(highlight).page('a').forceLabel;
+    const ids = Array.from({ length: 26 }, (_, i) => `entities/p${i}`);
+    const many = derive(webModel({ pages: [...ids.map((id) => webPage(id)), webPage('meta/aside', { kind: 'meta' })] }));
+    const settings: GraphSettings = { ...DEFAULT_GRAPH, hiddenKinds: ['meta'] };
+    const visible = computeVisible(buildGraph(many), many, settings, null, null);
+    const named = (highlight: LitPages) => {
+      const ctx = {
+        derived: many,
+        settings,
+        selected: null,
+        highlight,
+        palette,
+        time: null,
+        visible,
+        hovered: null,
+        near: new Set<string>(),
+      };
+      return nodeLook(many.pageById.get('entities/p0') as Page, ctx).forceLabel;
+    };
+    const ranks = (list: string[]) => Object.fromEntries(list.map((id) => [id, 1]));
     const since = '2026-03-01T10:00:00Z';
-    expect([named({ since, ranks: ranks(25) }), named({ since, ranks: ranks(26) })]).toEqual([true, false]);
-    expect(named({ query: 'q', ranks: ranks(26) })).toBe(true);
+    expect([named({ since, ranks: ranks(ids.slice(0, 25)) }), named({ since, ranks: ranks(ids) })]).toEqual([true, false]);
+    expect(named({ query: 'q', ranks: ranks(ids) })).toBe(true);
+    // A page that is not drawn has no name to write.
+    expect(named({ since, ranks: ranks([...ids.slice(0, 25), 'meta/aside']) })).toBe(true);
+  });
+
+  it('follows the commits that land while the graph is open', () => {
+    const since = { hash: 'c1', date: '2026-03-01T10:00:00+01:00' };
+    const commits = [commit(1, [{ status: 'M', id: 'entities/a' }]), commit(2, [{ status: 'M', id: 'entities/b' }])];
+    const lit = (list: Commit[]) => litPages({ since }, derive({ ...model, commits: list }))?.ranks;
+    expect(lit(commits)).toEqual({ 'entities/b': 1 });
+    expect(lit([...commits, commit(3, [{ status: 'M', id: 'entities/c' }])])).toEqual({ 'entities/b': 1, 'entities/c': 1 });
   });
 });
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
-import { DEFAULT_GRAPH, type GraphSettings, type Highlight } from '../../src/web/app/store.ts';
+import { DEFAULT_GRAPH, type GraphSettings } from '../../src/web/app/store.ts';
 import { buildGraph } from '../../src/web/views/graph/build.ts';
 import { edgeDisplay, nodeDisplay } from '../../src/web/views/graph/display.ts';
-import { computeVisible, withHover } from '../../src/web/views/graph/style.ts';
+import { computeVisible, type LitPages, withHover } from '../../src/web/views/graph/style.ts';
 import { link, relation, webModel, webPage } from './model.ts';
 
 // a is hosted on b, which is a part of a; a links to c; d stands alone; index is a navigation page.
@@ -33,7 +33,7 @@ function view({
   settings?: Partial<GraphSettings>;
   selected?: string | null;
   hovered?: string | null;
-  highlight?: Highlight | null;
+  highlight?: LitPages | null;
 }) {
   const all: GraphSettings = { ...DEFAULT_GRAPH, ...settings };
   const visible = computeVisible(graph, derived, all, selected, null);

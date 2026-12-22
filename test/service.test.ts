@@ -167,6 +167,19 @@ describe('VaultService — a vault that changes on disk', () => {
     await vi.waitFor(() => expect(pageIds()).toContain('entities/late'), { timeout: 4000, interval: 50 });
   });
 
+  it('is already watching when the first build starts', async () => {
+    // The test above can pass without it: macOS may report changes made just before the watch began.
+    service = new VaultService({ lastVault: null, recent: [] });
+    const watching: number[] = [];
+    const rebuild = service.rebuild.bind(service);
+    vi.spyOn(service, 'rebuild').mockImplementation(async () => {
+      watching.push(service?.['watchers'].length ?? 0);
+      await rebuild();
+    });
+    await service.select(vaultGit);
+    expect(watching[0]).toBeGreaterThan(0);
+  });
+
   it('rebuilds after a save, and after a commit that leaves the pages as they are', async () => {
     service = new VaultService({ lastVault: null, recent: [] });
     await service.select(vaultGit);

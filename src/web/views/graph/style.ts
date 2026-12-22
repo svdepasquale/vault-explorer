@@ -1,16 +1,27 @@
 import { isOneSided, type Page, type Relation } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { freshnessBucket, type Palette } from '../../app/palette.ts';
+import { changedPages, commitsSince } from '../../app/seen.ts';
 import { hiddenOnGraph, type GraphSettings, type Highlight } from '../../app/store.ts';
 import type { EdgeAttrs, VaultGraph } from './build.ts';
 
 // Styling and visibility rules shared by the 2D (sigma) and 3D renderers.
 
+/** The pages lit by the store's highlight, as page id → rank. */
+export type LitPages = { query: string; ranks: Record<string, number> } | { since: string; ranks: Record<string, number> };
+
+/** The pages a highlight is about, now: those of a "since" are counted again when commits land. */
+export function litPages(highlight: Highlight | null, derived: Derived): LitPages | null {
+  if (!highlight || 'query' in highlight) return highlight;
+  const pages = changedPages(commitsSince(derived.model.commits, highlight.since), derived.pageById);
+  return { since: highlight.since.date, ranks: Object.fromEntries(pages.map((page) => [page.id, 1])) };
+}
+
 export interface StyleContext {
   derived: Derived;
   settings: GraphSettings;
   selected: string | null;
-  highlight: Highlight | null;
+  highlight: LitPages | null;
   palette: Palette;
   hovered: string | null;
   /** The focus page (see focusOf) and the pages joined to it by a drawn edge. */
@@ -187,7 +198,7 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
     if (rank !== undefined) {
       const ranked = 'query' in ctx.highlight;
       if (ranked) look.labelPrefix = `${rank}. `;
-      look.forceLabel = ranked || Object.keys(ctx.highlight.ranks).length <= CHANGED_NAMES_MAX;
+      look.forceLabel = ranked || Object.keys(ctx.highlight.ranks).filter((id) => ctx.visible.has(id)).length <= CHANGED_NAMES_MAX;
       look.sizeBoost = 3;
       look.z = 3;
     } else {

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Page, PageKind, StatusResponse, VaultModel } from '../../shared/model.ts';
 import { api, ApiFailure } from './api.ts';
+import type { SeenMark } from './seen.ts';
 
 export const VIEWS = [
   { id: 'graph', label: 'Graph' },
@@ -45,9 +46,9 @@ export const hiddenOnGraph = (page: Page, graph: GraphSettings): boolean =>
 
 /**
  * Pages lit over the graph while the rest is faded: the hits of a recall query, as page id → rank
- * (1-based), or the pages changed since the last visit (its date), which are not ranked.
+ * (1-based), or the pages changed since the last visit, which are not ranked.
  */
-export type Highlight = { query: string; ranks: Record<string, number> } | { since: string; ranks: Record<string, number> };
+export type Highlight = { query: string; ranks: Record<string, number> } | { since: SeenMark };
 
 interface AppState {
   status: StatusResponse | null;

@@ -9,7 +9,7 @@ import { GraphControls } from './GraphControls.tsx';
 import { GraphLegend } from './GraphLegend.tsx';
 import { buildRegionMap } from './regions.ts';
 import { Sigma2D } from './Sigma2D.tsx';
-import { computeVisible, edgeVisibility, type StyleContext } from './style.ts';
+import { computeVisible, edgeVisibility, litPages, type StyleContext } from './style.ts';
 import { TimeBar } from './TimeBar.tsx';
 
 // three.js is only fetched when the 3D mode is opened.
@@ -32,7 +32,7 @@ export default function GraphView() {
   const derived = useDerived();
   const settings = useStore((s) => s.graph);
   const selected = useStore((s) => s.selected);
-  const highlight = useStore((s) => s.highlight);
+  const asked = useStore((s) => s.highlight);
   const time = useStore((s) => s.timeCursor);
   const setHighlight = useStore((s) => s.setHighlight);
   const updateGraph = useStore((s) => s.updateGraph);
@@ -43,6 +43,7 @@ export default function GraphView() {
     cameraRef.current = api;
   }, []);
 
+  const highlight = useMemo(() => (derived ? litPages(asked, derived) : null), [asked, derived]);
   const root = derived?.model.vault.root ?? '';
   const positions = useMemo(() => positionsFor(root), [root]);
   const graph = useMemo(() => {

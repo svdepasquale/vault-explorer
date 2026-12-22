@@ -180,8 +180,8 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
     // makes it a pinch, which zooms the map and leaves the page where it is.
     let press: { node: string; x: number; y: number; moved: boolean } | null = null;
     sigma.on('downNode', ({ node, event }) => {
-      // Sigma does not report the release of the other buttons.
-      if (event.original instanceof MouseEvent && event.original.button !== 0) return;
+      // Sigma does not report the release of the other buttons, nor macOS that of a ctrl+click, which opens the menu.
+      if (event.original instanceof MouseEvent && (event.original.button !== 0 || event.original.ctrlKey)) return;
       press = { node, x: event.x, y: event.y, moved: false };
       if (!sigma.getCustomBBox()) sigma.setCustomBBox(sigma.getBBox());
     });
@@ -191,6 +191,8 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
     };
     sigma.on('moveBody', ({ event, preventSigmaDefault }) => {
       if (fingers(event) > 1) release();
+      // A live reload can take the page away while it is held.
+      if (press && !sigma.getGraph().hasNode(press.node)) press = null;
       if (!press) return;
       if (Math.hypot(event.x - press.x, event.y - press.y) > 4) press.moved = true;
       const pos = sigma.viewportToGraph(event);

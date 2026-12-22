@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
+import { describe, expect, it, vi } from 'vitest';
 import { derive } from '../../src/web/app/derived.ts';
 import { buildGraph, layoutGraph, type Positions } from '../../src/web/views/graph/build.ts';
 import { link, webModel, webPage } from './model.ts';
@@ -33,6 +34,8 @@ describe('layoutGraph position bookkeeping', () => {
     expect([...previous.keys()].sort()).toEqual(['entities/a', 'entities/b']);
   });
 });
+
+const run = forceAtlas2.assign;
 
 describe('layoutGraph stability', () => {
   // A hub with spokes, one page apart from them, and an index that links to every page.
@@ -85,6 +88,22 @@ describe('layoutGraph stability', () => {
       Math.hypot((a?.x ?? Number.NaN) - (b?.x ?? Number.NaN), (a?.y ?? Number.NaN) - (b?.y ?? Number.NaN));
     expect(distance(fresh, before['entities/hub'])).toBeLessThan(distance(fresh, before['entities/s1']));
     expect(positions.get('entities/new')).toEqual(fresh);
+  });
+
+  it('holds the pages it knows still while it places a new one', () => {
+    const drift: number[] = [];
+    const assign = vi.spyOn(forceAtlas2, 'assign');
+    assign.mockImplementation((graph, options) => {
+      const before = new Map(graph.mapNodes((node, { x, y }) => [node, { x, y }]));
+      run(graph, options);
+      graph.forEachNode((node, { x, y }) => {
+        const from = before.get(node);
+        if (node !== 'entities/new') drift.push(Math.hypot(x - (from?.x ?? 0), y - (from?.y ?? 0)));
+      });
+    });
+    layoutGraph(star(['new']), dragged());
+    assign.mockRestore();
+    expect(Math.max(...drift.slice(-6))).toBeLessThan(0.001);
   });
 
   it('recomputes the whole map on a fresh layout, dragged pages included', () => {

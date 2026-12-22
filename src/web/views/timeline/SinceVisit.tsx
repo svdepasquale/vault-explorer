@@ -28,7 +28,7 @@ export function SinceVisit({ derived, seen, fresh, only, onOnly, onMark }: Since
     if (!seen) return;
     // A highlighted tag left on would keep most of these pages gray.
     handToGraph(useStore.getState().graph.colorBy === 'emphasis' ? { colorBy: 'kind' } : {});
-    useStore.getState().setHighlight({ since: seen.date, ranks: Object.fromEntries(pages.map((page) => [page.id, 1])) });
+    useStore.getState().setHighlight({ since: seen });
   };
 
   return (
