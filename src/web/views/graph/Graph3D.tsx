@@ -346,6 +346,7 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
     };
     const fitTimer = setTimeout(fitOnce, 700);
     holdSpin(800);
+    const place = () => ({ x: pointerRef.current.x, y: pointerRef.current.y, width: el.clientWidth, height: el.clientHeight });
     fg.showNavInfo(false)
       .nodeId('id')
       .nodeRelSize(1.6)
@@ -388,16 +389,15 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
       .warmupTicks(40)
       .cooldownTicks(220)
       .onNodeHover((node) => {
-        const p = pointerRef.current;
-        hoveredRef.current = node && p.inside ? node.id : null;
+        const { inside } = pointerRef.current;
+        hoveredRef.current = node && inside ? node.id : null;
         applySpin();
         setHovered(hoveredRef.current);
-        setTooltip(node && p.inside ? { node: node.id, x: p.x, y: p.y } : null);
+        setTooltip(node && inside ? { node: node.id, ...place() } : null);
         el.style.cursor = node ? 'pointer' : '';
       })
       .onLinkHover((link) => {
-        const p = pointerRef.current;
-        setTooltip(link && p.inside ? { edge: link.key, x: p.x, y: p.y } : null);
+        setTooltip(link && pointerRef.current.inside ? { edge: link.key, ...place() } : null);
       })
       .onNodeClick((node) => select(node.id))
       .onEngineStop(() => fitOnce());

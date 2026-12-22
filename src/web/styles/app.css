@@ -1175,8 +1175,13 @@ a.history-hash:hover {
 }
 
 .graph-tooltip-desc {
+  display: -webkit-box;
   margin-top: 4px;
+  overflow: hidden;
   color: var(--ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
 }
 
 .graph-tooltip-meta {

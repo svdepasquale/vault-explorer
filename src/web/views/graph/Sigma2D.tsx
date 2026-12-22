@@ -184,15 +184,16 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
       dragged = null;
     });
 
+    const place = ({ x, y }: { x: number; y: number }) => ({ x, y, width: container.clientWidth, height: container.clientHeight });
     sigma.on('enterNode', (e) => {
       setHovered(e.node);
-      setTooltip({ node: e.node, x: e.event.x, y: e.event.y });
+      setTooltip({ node: e.node, ...place(e.event) });
     });
     sigma.on('leaveNode', () => {
       setHovered(null);
       setTooltip(null);
     });
-    sigma.on('enterEdge', (e) => setTooltip({ edge: e.edge, x: e.event.x, y: e.event.y }));
+    sigma.on('enterEdge', (e) => setTooltip({ edge: e.edge, ...place(e.event) }));
     sigma.on('leaveEdge', () => setTooltip(null));
     // A click opens the page panel only once the double-click window has passed: opening it
     // at once narrows the canvas, and the second click of a double-click would miss the node.

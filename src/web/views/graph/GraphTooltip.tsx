@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { isOneSided, KIND_LABELS, PREDICATES } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { daysAgo, formatDate, plural, shortLabel } from '../../app/format.ts';
@@ -6,14 +7,25 @@ import type { VaultGraph } from './build.ts';
 const PREDICATE = new Map(PREDICATES.map((p) => [p.name, p]));
 
 export interface TooltipState {
+  /** Pointer position on the canvas, and the canvas size: the view cuts off what overflows it. */
   x: number;
   y: number;
+  width: number;
+  height: number;
   node?: string;
   edge?: string;
 }
 
+/** Past the middle of the canvas the box opens to the left of the pointer, or above it. */
+function placement({ x, y, width, height }: TooltipState): CSSProperties {
+  return {
+    ...(x > width / 2 ? { right: `calc(100% - ${x - 14}px)` } : { left: x + 14 }),
+    ...(y > height / 2 ? { bottom: `calc(100% - ${y - 14}px)` } : { top: y + 14 }),
+  };
+}
+
 export function GraphTooltip({ tooltip, derived, graph }: { tooltip: TooltipState; derived: Derived; graph: VaultGraph }) {
-  const style = { left: tooltip.x + 14, top: tooltip.y + 14 };
+  const style = placement(tooltip);
   if (tooltip.node) {
     const page = derived.pageById.get(tooltip.node);
     if (!page) return null;
