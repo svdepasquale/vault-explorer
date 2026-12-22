@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDerived } from '../../app/derived.ts';
 import { daysAgo, formatNumber, plural } from '../../app/format.ts';
 import { useStore } from '../../app/store.ts';
@@ -38,6 +38,10 @@ function TimeTravel({ data, day, onDay }: { data: TimelineData; day: string | nu
   const timeCursor = useStore((s) => s.timeCursor);
   const startKey = dayKey(data.start);
   const picked = day ? data.dayIndex.get(day) : undefined;
+  // What the field shows. Browsers report a date while it is being typed (year 2, 20, 202, 2026),
+  // and putting the last valid day back at each step would wipe the digits typed so far.
+  const [draft, setDraft] = useState(day ?? '');
+  useEffect(() => setDraft(day ?? ''), [day]);
 
   const travel = (): void => {
     if (!day) return;
@@ -58,12 +62,15 @@ function TimeTravel({ data, day, onDay }: { data: TimelineData; day: string | nu
         className="input timeline-date"
         min={startKey}
         max={data.todayKey}
-        value={day ?? ''}
+        value={draft}
         onChange={(e) => {
           const value = e.target.value;
+          setDraft(value);
           if (!value) onDay(null);
           else if (value >= startKey && value <= data.todayKey) onDay(value);
         }}
+        // A date left out of range goes back to the day the button names.
+        onBlur={() => setDraft(day ?? '')}
       />
       <button
         type="button"
