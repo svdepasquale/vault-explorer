@@ -155,6 +155,15 @@ code,
   background: var(--status-warning);
 }
 
+.live-dot.stopped {
+  background: var(--ink-3);
+}
+
+.vault-switch-stopped {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .vault-rebuild-error {
   display: flex;
   align-items: center;

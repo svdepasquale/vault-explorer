@@ -43,9 +43,14 @@ export const api = {
   open: (id: string, reveal = false) => post<{ ok: true }>('/api/open', { id, reveal }),
 };
 
-/** Server-sent model versions; reconnects on its own (EventSource retry). */
-export function subscribeModelVersions(onVersion: (version: number) => void): () => void {
+/**
+ * Server-sent model versions, and whether the server is there to send them.
+ * Reconnects on its own (EventSource retry), which reports it back as connected.
+ */
+export function subscribeModelVersions(onVersion: (version: number) => void, onConnected: (connected: boolean) => void): () => void {
   const source = new EventSource('/api/events');
+  source.addEventListener('open', () => onConnected(true));
+  source.addEventListener('error', () => onConnected(false));
   source.addEventListener('model', (event) => {
     try {
       const data = JSON.parse((event as MessageEvent<string>).data) as { version?: unknown };

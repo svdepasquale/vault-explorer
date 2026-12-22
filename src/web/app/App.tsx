@@ -44,10 +44,13 @@ function useLiveModel(): void {
   const refresh = useStore((s) => s.refresh);
   useEffect(() => {
     void refresh();
-    return subscribeModelVersions((version) => {
-      const { status, model } = useStore.getState();
-      if (!model || version !== model.version || version !== status?.modelVersion) void refresh();
-    });
+    return subscribeModelVersions(
+      (version) => {
+        const { status, model } = useStore.getState();
+        if (!model || version !== model.version || version !== status?.modelVersion) void refresh();
+      },
+      (connected) => useStore.setState({ connected }),
+    );
   }, [refresh]);
 }
 

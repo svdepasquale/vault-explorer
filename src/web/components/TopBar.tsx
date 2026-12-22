@@ -24,6 +24,7 @@ function useSince(iso: string | null): string {
 export function TopBar() {
   const status = useStore((s) => s.status);
   const model = useStore((s) => s.model);
+  const connected = useStore((s) => s.connected);
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const theme = useStore((s) => s.theme);
@@ -50,9 +51,15 @@ export function TopBar() {
         <span className="vault-switch-name">{model?.vault.name ?? (status?.vault ? '…' : 'No vault')}</span>
         {model && (
           <span className="vault-switch-meta">
-            <span className={`live-dot${status?.building ? ' building' : ''}`} aria-hidden="true" />
-            {model.vault.head ? `${model.vault.branch ?? 'HEAD'}@${model.vault.head} · ` : ''}
-            {since}
+            <span className={`live-dot${!connected ? ' stopped' : status?.building ? ' building' : ''}`} aria-hidden="true" />
+            {connected ? (
+              <>
+                {model.vault.head ? `${model.vault.branch ?? 'HEAD'}@${model.vault.head} · ` : ''}
+                {since}
+              </>
+            ) : (
+              <span className="vault-switch-stopped">server stopped</span>
+            )}
           </span>
         )}
       </button>

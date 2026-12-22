@@ -49,6 +49,8 @@ interface AppState {
   status: StatusResponse | null;
   model: VaultModel | null;
   loadError: string | null;
+  /** False while the event stream is down: the server was stopped, and the model on screen gets no updates. */
+  connected: boolean;
   view: ViewId;
   selected: string | null;
   theme: ThemePreference;
@@ -120,6 +122,7 @@ export const useStore = create<AppState>((set, get) => ({
   status: null,
   model: null,
   loadError: null,
+  connected: true,
   view: 'graph',
   selected: null,
   theme: readTheme(),
