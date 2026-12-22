@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { createResolver } from '../../shared/resolve.ts';
 import { api } from '../app/api.ts';
 import { useDerived } from '../app/derived.ts';
@@ -15,23 +15,31 @@ export function PageMarkdown({ id }: { id: string }) {
   const key = `${version}:${id}`;
   const [source, setSource] = useState<string | null>(contentCache.get(key) ?? null);
   const [error, setError] = useState<string | null>(null);
+  const shownId = useRef(id);
 
   useEffect(() => {
     let alive = true;
+    // Blank the text for another page only. After a new model the old text stays until the
+    // refetch answers: an empty panel would lose the reader's place and selection.
+    if (shownId.current !== id) {
+      shownId.current = id;
+      setSource(null);
+      setError(null);
+    }
     const cached = contentCache.get(key);
     if (cached !== undefined) {
       setSource(cached);
       setError(null);
       return;
     }
-    setSource(null);
-    setError(null);
     api
       .page(id)
       .then((res) => {
         if (contentCache.size > 200) contentCache.clear();
         contentCache.set(key, res.markdown);
-        if (alive) setSource(res.markdown);
+        if (!alive) return;
+        setSource(res.markdown);
+        setError(null);
       })
       .catch((err: unknown) => alive && setError(err instanceof Error ? err.message : String(err)));
     return () => {
