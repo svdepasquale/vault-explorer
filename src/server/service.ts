@@ -51,8 +51,9 @@ export class VaultService {
     this.error = null;
     this.config = remember(this.config, root);
     saveConfig(this.config).catch((err: unknown) => console.warn(`[vault-explorer] could not save config: ${String(err)}`));
-    await this.rebuild();
+    // Watch first: a page saved while the first build runs must trigger the next one.
     await this.startWatching(root);
+    await this.rebuild();
   }
 
   async rebuild(): Promise<void> {
@@ -109,8 +110,6 @@ export class VaultService {
 
   private async startWatching(root: string): Promise<void> {
     const ignoreDotPaths = (name: string | null): boolean => !!name && name.split(/[\\/]/).some((s) => s.startsWith('.'));
-    // A newer select() may have switched vaults while this one was rebuilding.
-    if (this.vault !== root) return;
     try {
       this.watchers.push(
         watch(join(root, WIKI_DIR), { recursive: true }, (_event, name) => {
@@ -123,6 +122,7 @@ export class VaultService {
     // A commit of already-saved files changes history without touching wiki/:
     // follow HEAD, refs and the reflog too.
     const repo = await readRepoInfo(join(root, WIKI_DIR));
+    // A newer select() may have switched vaults while git was answering.
     if (!repo || this.vault !== root) return;
     try {
       this.watchers.push(

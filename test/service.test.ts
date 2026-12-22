@@ -1,8 +1,11 @@
+import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { VaultService } from '../src/server/service.ts';
 import { makeTempDir, removeTempDir } from './helpers/fixture.ts';
+import { commitAll, initRepo } from './helpers/git.ts';
 
 // Two vaults small enough to build in a few milliseconds, each holding page ids
 // the other does not, so a model can always be traced back to its vault.
@@ -12,6 +15,8 @@ let configHome: string;
 let root: string;
 let vaultA: string;
 let vaultB: string;
+/** The one vault here that is a git repository, with one commit. */
+let vaultGit: string;
 let service: VaultService | undefined;
 
 async function writeVault(dir: string, ids: string[]): Promise<void> {
@@ -53,6 +58,10 @@ beforeAll(async () => {
   const pagesB = ['entities/beta', 'index'];
   await writeVault(vaultA, pagesA);
   await writeVault(vaultB, pagesB);
+  vaultGit = join(root, 'vault-git');
+  await writeVault(vaultGit, ['entities/alpha', 'index']);
+  await initRepo(vaultGit);
+  await commitAll(vaultGit, 'seed', '2026-01-05T09:00:00Z');
   PAGES_OF.set(vaultA, pagesA);
   PAGES_OF.set(vaultB, pagesB);
 });
@@ -80,16 +89,28 @@ describe('VaultService.version', () => {
 
 describe('VaultService.select — overlapping vault switches', () => {
   it('never announces a model that belongs to another vault', async () => {
-    service = new VaultService({ lastVault: null, recent: [] });
-    const { versions, mismatches } = recordEmits(service);
+    const svc = new VaultService({ lastVault: null, recent: [] });
+    service = svc;
+    const { mismatches } = recordEmits(svc);
+    const selected: (string | null)[] = [];
+    svc.subscribe(() => selected.push(svc.vault));
 
-    // Neither select is awaited before the other starts, so the two vault checks
-    // finish in no fixed order and the build of the vault that loses the race may
-    // still be running when the selection moves on: that model is discarded.
-    await Promise.all([service.select(vaultA), service.select(vaultB)]);
+    // The second select starts once the first vault is being built, and moves the
+    // selection on before that build ends: its model is discarded, and the build
+    // the second select asked for meanwhile runs after it.
+    const rebuild = svc.rebuild.bind(svc);
+    let second: Promise<void> | undefined;
+    vi.spyOn(svc, 'rebuild').mockImplementationOnce(() => {
+      const first = rebuild();
+      second = svc.select(vaultB);
+      return first;
+    });
+    await svc.select(vaultA);
+    await second;
 
-    expect(versions.length).toBeGreaterThan(0);
+    expect(selected[0], 'the selection must move on before the first build ends').toBe(vaultB);
     expect(mismatches).toEqual([]);
+    expect(svc.model?.vault.root).toBe(vaultB);
   });
 
   it('ends on a model of the vault it stayed on', async () => {
@@ -117,5 +138,32 @@ describe('VaultService.rebuild', () => {
     await Promise.all([service.rebuild(), service.rebuild(), service.rebuild()]);
 
     expect(versions).toHaveLength(2);
+  });
+});
+
+describe('VaultService — a vault that changes on disk', () => {
+  const pageIds = (): string[] | undefined => service?.model?.pages.map((p) => p.id);
+
+  it('picks up a page saved while the first build was running', async () => {
+    // The first `git log` comes after the build has read the pages: a page that
+    // appears at that moment is missing from the model being built.
+    const { stdout } = await promisify(execFile)('sh', ['-c', 'command -v git']);
+    const bin = join(root, 'bin');
+    const late = join(vaultGit, 'wiki/entities/late.md');
+    await mkdir(bin);
+    await writeFile(
+      join(bin, 'git'),
+      `#!/bin/sh\ncase " $* " in *" log "*) [ -e '${late}' ] || echo '# Late' > '${late}' ;; esac\nexec '${stdout.trim()}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    const path = process.env['PATH'] ?? '';
+    vi.stubEnv('PATH', `${bin}${delimiter}${path}`);
+    service = new VaultService({ lastVault: null, recent: [] });
+    try {
+      await service.select(vaultGit);
+    } finally {
+      vi.stubEnv('PATH', path);
+    }
+    await vi.waitFor(() => expect(pageIds()).toContain('entities/late'), { timeout: 4000, interval: 50 });
   });
 });
