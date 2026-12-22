@@ -37,6 +37,7 @@ function StatStrip({ stats }: { stats: TimelineStats }) {
 function TimeTravel({ data, day, onDay }: { data: TimelineData; day: string | null; onDay: (day: string | null) => void }) {
   const timeCursor = useStore((s) => s.timeCursor);
   const startKey = dayKey(data.start);
+  const picked = day ? data.dayIndex.get(day) : undefined;
 
   const travel = (): void => {
     if (!day) return;
@@ -73,6 +74,15 @@ function TimeTravel({ data, day, onDay }: { data: TimelineData; day: string | nu
       >
         {day ? `Show graph as of ${formatDay(day)}` : 'Show graph as of…'}
       </button>
+      {/* Below the calendar on purpose: above it, a pick would move the cells under the pointer. */}
+      {picked && (
+        <span className="timeline-day-pick">
+          {plural(picked.count, 'commit')}
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => onDay(null)}>
+            Clear
+          </button>
+        </span>
+      )}
       {timeCursor !== null && (
         <span className="timeline-travel-state" role="status">
           Graph set to {formatDay(timeCursor)} ·{' '}
@@ -106,7 +116,6 @@ export default function TimelineView() {
 
   // A day picked before a reload (or in another vault) may not exist any more.
   const day = pickedDay && data.dayIndex.has(pickedDay) ? pickedDay : null;
-  const dayCell = day ? data.dayIndex.get(day) : undefined;
 
   return (
     <div className="timeline-root">
@@ -127,16 +136,6 @@ export default function TimelineView() {
                 </h2>
                 <p className="timeline-card-sub">Commits per day. Click a day to filter the events and set the time-travel date.</p>
               </div>
-              {dayCell && (
-                <div className="timeline-day-pick">
-                  <span>
-                    <strong>{formatDay(dayCell.time)}</strong> · {plural(dayCell.count, 'commit')}
-                  </span>
-                  <button type="button" className="btn btn-ghost btn-small" onClick={() => setDay(null)}>
-                    Clear
-                  </button>
-                </div>
-              )}
             </header>
             <ActivityCalendar data={data} commits={derived.model.commits} palette={palette} day={day} onDay={setDay} />
             <TimeTravel data={data} day={day} onDay={setDay} />

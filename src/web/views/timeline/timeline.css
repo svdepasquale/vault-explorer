@@ -176,11 +176,6 @@
   white-space: nowrap;
 }
 
-.timeline-day-pick strong {
-  color: var(--ink);
-  font-weight: 650;
-}
-
 .timeline-calendar {
   display: flex;
   flex-direction: column;
