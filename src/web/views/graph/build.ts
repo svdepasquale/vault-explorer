@@ -1,6 +1,6 @@
 import Graph from 'graphology';
 import forceAtlas2 from 'graphology-layout-forceatlas2';
-import { isOneSided, type PageKind, type Relation } from '../../../shared/model.ts';
+import type { PageKind, Relation } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { shortLabel } from '../../app/format.ts';
 
@@ -20,8 +20,6 @@ export interface EdgeAttrs {
   /** Body wikilinks in both directions. */
   body: number;
   related: boolean;
-  /** Any relation of the pair declared on one page only. */
-  asymmetric: boolean;
   /** Epoch ms when the pair first got connected (git), else when its younger page was born. */
   since: number | null;
   /** Same rule, for the typed relations only and for each predicate (time travel gates them apart from body links). */
@@ -40,7 +38,7 @@ export type VaultGraph = Graph<NodeAttrs, EdgeAttrs>;
 export type Positions = Map<string, { x: number; y: number }>;
 
 /** FNV-1a → [0, 1): deterministic seed so the same vault lays out the same way. */
-function hash01(text: string): number {
+export function hash01(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -124,7 +122,6 @@ export function buildGraph(derived: Derived): VaultGraph {
       predicates: [...pair.predicateSince.keys()],
       body: pair.body,
       related: pair.related,
-      asymmetric: pair.relations.some(isOneSided),
       since,
       typedSince,
       predicateSince,

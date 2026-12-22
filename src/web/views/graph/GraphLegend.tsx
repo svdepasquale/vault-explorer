@@ -4,6 +4,7 @@ import { useDerived } from '../../app/derived.ts';
 import { FRESHNESS_BUCKETS, freshnessBucket } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import { usePalette } from '../../app/theme.ts';
+import { matchesEmphasis } from './style.ts';
 
 /** Legend for the active color mode; kind rows double as visibility toggles. */
 export function GraphLegend({ visible }: { visible: Set<string> }) {
@@ -37,12 +38,7 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
     ));
   } else if (settings.colorBy === 'emphasis') {
     const { field, value } = settings.emphasis;
-    const matching = pages.filter(
-      (p) =>
-        visible.has(p.id) &&
-        value &&
-        (field === 'domain' ? p.domain === value : field === 'status' ? p.status === value : p.tags.includes(value)),
-    ).length;
+    const matching = pages.filter((p) => visible.has(p.id) && matchesEmphasis(p, settings)).length;
     rows = (
       <>
         <li className="legend-row">

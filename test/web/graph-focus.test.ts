@@ -108,7 +108,6 @@ describe('one-sided colour', () => {
     predicates: ['hosted_on', 'monitored_by'],
     body: 0,
     related: false,
-    asymmetric: true,
     since: null,
     typedSince: null,
     predicateSince: { hosted_on: null, monitored_by: null },

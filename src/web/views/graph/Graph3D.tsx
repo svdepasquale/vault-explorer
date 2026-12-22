@@ -22,7 +22,7 @@ import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRe
 import SpriteText from 'three-spritetext';
 import type { Palette } from '../../app/palette.ts';
 import { type GraphSettings, useStore } from '../../app/store.ts';
-import type { EdgeAttrs, Positions, VaultGraph } from './build.ts';
+import { type EdgeAttrs, hash01, type Positions, type VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
 import { edgeArrow, edgeColor, edgeVisibility, focusOf, nodeLook, type StyleContext, withHover } from './style.ts';
 
@@ -84,15 +84,6 @@ const GALAXY = {
   /** Filament opacity (additive): body links, typed relations, edges of the focus or lens, edges outside it. */
   opacity: { body: 0.16, typed: 0.35, lit: 0.45, dimmed: 0.03 },
 };
-
-function hash01(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0) / 4294967296;
-}
 
 const endpoint = (end: string | Node3D): string => (typeof end === 'string' ? end : end.id);
 
