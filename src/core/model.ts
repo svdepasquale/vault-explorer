@@ -16,7 +16,7 @@ import {
   type VaultModel,
 } from '../shared/model.ts';
 import { asString, asStringList, normalizeDate, readFrontmatter } from './frontmatter.ts';
-import { type LinkDates, mergeLinkDates, readHistory, readLinkHistory, readRepoInfo, type RawCommit } from './git.ts';
+import { type LinkDates, mergeLinkDates, readHistory, readHistoryKey, readLinkHistory, readRepoInfo, type RawCommit } from './git.ts';
 import { computeHealth } from './health.ts';
 import { findRetrieve } from './retrieval.ts';
 import { countWords, extractWikilinks, readSections, stripCode } from './markdown.ts';
@@ -221,17 +221,7 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
 
   // ── git history ──────────────────────────────────────────────────────────
   const repo = await readRepoInfo(wikiRoot);
-  const [history, linkHistory] = repo
-    ? await Promise.all([
-        readHistory(wikiRoot),
-        // Same rule as the current-state pass: wikilinks inside inline code are not links.
-        readLinkHistory(wikiRoot, (line) =>
-          extractWikilinks(stripCode(line))
-            .map((ref) => ref.target)
-            .filter(Boolean),
-        ),
-      ])
-    : [null, null];
+  const [history, linkHistory] = repo?.commit ? await readHistories(wikiRoot, repo.commit, files) : [null, null];
   const { commits, ghosts } = foldHistory(history ?? [], new Set(ids), pages);
   if (linkHistory) datePairs(linkHistory, resolve, linkMap, relationMap);
 
@@ -290,6 +280,31 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
   };
 }
 
+type LinkHistory = Map<string, Map<string, LinkDates>>;
+
+/**
+ * The raw history of the last vault built. Reading it is most of a build, and a save
+ * without a commit leaves it as it was. Builds only read it: `foldHistory` and
+ * `datePairs` match it against the current pages into objects of their own.
+ */
+let lastHistories: { key: string; history: RawCommit[]; links: LinkHistory } | null = null;
+
+async function readHistories(wikiRoot: string, commit: string, files: string[]): Promise<[RawCommit[] | null, LinkHistory | null]> {
+  const key = await readHistoryKey(wikiRoot, commit, files);
+  if (key !== null && lastHistories?.key === key) return [lastHistories.history, lastHistories.links];
+  const [history, links] = await Promise.all([
+    readHistory(wikiRoot, commit),
+    // Same rule as the current-state pass: wikilinks inside inline code are not links.
+    readLinkHistory(wikiRoot, commit, (line) =>
+      extractWikilinks(stripCode(line))
+        .map((ref) => ref.target)
+        .filter(Boolean),
+    ),
+  ]);
+  if (key !== null && history && links) lastHistories = { key, history, links };
+  return [history, links];
+}
+
 /**
  * Date every link and relation with the first commit that wrote one of its
  * raw targets on the declaring page (resolved with today's resolver), keeping
@@ -299,7 +314,7 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
  * falls back to the other zone.
  */
 function datePairs(
-  linkHistory: Map<string, Map<string, LinkDates>>,
+  linkHistory: LinkHistory,
   resolve: (raw: string, fromId: string) => { id: string | null },
   links: Map<string, Link>,
   relations: Map<string, Relation>,

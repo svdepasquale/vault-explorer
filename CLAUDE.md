@@ -11,7 +11,7 @@ vault (wiki/**.md + git) → src/core (parse) → VaultModel (src/shared) → sr
 ```
 
 - `src/shared/model.ts` is the contract between server and SPA. Changing it changes both sides.
-- `src/core/model.ts` `buildVaultModel()` does the whole parse (~0.4 s on the real vault, most of it the `git log -p` pass that dates links). The server rebuilds on file-system changes (debounced) and pushes the new version over SSE (`/api/events`); the SPA refetches `/api/model`.
+- `src/core/model.ts` `buildVaultModel()` does the whole parse (~0.4 s on the real vault, most of it the `git log -p` pass that dates links; ~0.1 s for a save without a commit, because the raw history is kept until `readHistoryKey` in `src/core/git.ts` changes: anything new the log's output depends on goes into that key). The server rebuilds on file-system changes (debounced) and pushes the new version over SSE (`/api/events`); the SPA refetches `/api/model`.
 - Page bodies are not in the model; the page panel fetches `/api/page?id=` on demand.
 - The SPA keeps state in one zustand store (`src/web/app/store.ts`); view + selected page live in the URL hash. `src/web/app/derived.ts` builds the indexes once per model.
 - Views are lazy chunks registered in `src/web/views/registry.ts`, each owning its folder. The 3D renderer (three.js, ~1.4 MB) is its own lazy chunk.

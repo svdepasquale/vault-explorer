@@ -47,7 +47,10 @@ export interface GitRepoInfo {
   toplevel: string;
   gitDir: string;
   branch: string | null;
+  /** Abbreviated HEAD, for display. */
   head: string | null;
+  /** Full hash of HEAD, null before the first commit. */
+  commit: string | null;
   remote: string | null;
 }
 
@@ -61,12 +64,36 @@ export async function readRepoInfo(dir: string): Promise<GitRepoInfo | null> {
   if (!paths) return null;
   const [toplevel, gitDir] = paths.split('\n');
   if (!toplevel || !gitDir) return null;
-  const [branch, head, remote] = await Promise.all([
+  const [branch, head, commit, remote] = await Promise.all([
     gitOrNull(dir, ['symbolic-ref', '--short', '-q', 'HEAD']),
     gitOrNull(dir, ['rev-parse', '--short', 'HEAD']),
+    gitOrNull(dir, ['rev-parse', '--verify', '-q', 'HEAD^{commit}']),
     gitOrNull(dir, ['remote', 'get-url', 'origin']),
   ]);
-  return { toplevel, gitDir, branch, head, remote: remote ? sanitizeRemote(remote) : null };
+  return { toplevel, gitDir, branch, head, commit, remote: remote ? sanitizeRemote(remote) : null };
+}
+
+/**
+ * What the output of `readHistory` and `readLinkHistory` depends on, as one
+ * comparable string: the directory and the commit they start from, the replace refs
+ * that can rewrite its ancestry, and the settings that shape a diff (config, and the
+ * `diff` attribute of `files`, which git reads from the working tree). Uncommitted
+ * changes to the pages are not in it: the log never shows them.
+ * Not covered until the next commit: a grafts file, the content of a file the config
+ * only names (`diff.orderFile`), and an uncommitted attribute rule for a page name that
+ * no longer exists.
+ * Null in a shallow clone, whose log grows under the same commit when it is deepened.
+ */
+export async function readHistoryKey(dir: string, commit: string, files: string[]): Promise<string | null> {
+  const [shallow, replaced, config, attributes] = await Promise.all([
+    gitOrNull(dir, ['rev-parse', '--is-shallow-repository']),
+    gitOrNull(dir, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/replace/']),
+    gitOrNull(dir, ['config', '--get-regexp', '^(core|diff|i18n|log)\\.']),
+    gitOrNull(dir, ['check-attr', 'diff', '--', ...files]),
+  ]);
+  if (shallow !== 'false') return null;
+  const special = attributes?.split('\n').filter((line) => !line.endsWith(': unspecified'));
+  return JSON.stringify([dir, commit, replaced, config, special]);
 }
 
 export interface RawChange {
@@ -122,10 +149,10 @@ export function parseLog(output: string): RawCommit[] {
 }
 
 /**
- * History of everything under `dir` (the vault's wiki/), paths relative to it,
- * oldest first. Returns null when `dir` is not inside a git work tree.
+ * History of everything under `dir` (the vault's wiki/) up to `commit`, paths
+ * relative to it, oldest first. Returns null when git cannot read it.
  */
-export async function readHistory(dir: string): Promise<RawCommit[] | null> {
+export async function readHistory(dir: string, commit: string): Promise<RawCommit[] | null> {
   try {
     const out = await git(dir, [
       'log',
@@ -134,6 +161,7 @@ export async function readHistory(dir: string): Promise<RawCommit[] | null> {
       '--name-status',
       '-M',
       `--format=${RECORD}%H${FIELD}%aI${FIELD}%s`,
+      commit,
       '--',
       '.',
     ]);
@@ -173,7 +201,7 @@ export function isFrontmatterLinkLine(line: string): boolean {
 }
 
 /**
- * When each wikilink target was first written on each page: one
+ * When each wikilink target was first written on each page, up to `commit`: one
  * `git log -p --unified=0` pass over wiki/, reading added lines only.
  * Returns pageId → (raw target → first dates in the frontmatter and in the body),
  * so typed edges and body links get dates of their own.
@@ -183,6 +211,7 @@ export function isFrontmatterLinkLine(line: string): boolean {
  */
 export async function readLinkHistory(
   dir: string,
+  commit: string,
   extract: (line: string) => string[],
 ): Promise<Map<string, Map<string, LinkDates>> | null> {
   let out: string;
@@ -200,6 +229,7 @@ export async function readLinkHistory(
       '--src-prefix=a/',
       '--dst-prefix=b/',
       `--format=${RECORD}%H${FIELD}%aI`,
+      commit,
       '--',
       '.',
     ]);
