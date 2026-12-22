@@ -1,9 +1,9 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { KIND_LABELS, type Page, type RecallCandidate } from '../../../shared/model.ts';
+import { KIND_LABELS, type RecallCandidate } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { useDerived } from '../../app/derived.ts';
 import { formatNumber, plural } from '../../app/format.ts';
-import { useStore, type GraphSettings } from '../../app/store.ts';
+import { hiddenOnGraph, useStore } from '../../app/store.ts';
 import { PageLink } from '../../components/PageLink.tsx';
 import {
   bm25Domain,
@@ -22,10 +22,6 @@ import {
 import { CLAUDE_TOP, type RecallRun } from './recallStore.ts';
 import { ScoreCell } from './ScoreCell.tsx';
 import { useTip } from './Tip.tsx';
-
-function hiddenOnGraph(page: Page, graph: GraphSettings): boolean {
-  return graph.hiddenKinds.includes(page.kind) || (!page.indexed && !graph.showArchived && page.kind !== 'nav');
-}
 
 function modelList(strategy: StrategyInfo): string {
   return strategy.models.length ? strategy.models.join(' + ') : 'the embedding models';
