@@ -166,4 +166,23 @@ describe('VaultService — a vault that changes on disk', () => {
     }
     await vi.waitFor(() => expect(pageIds()).toContain('entities/late'), { timeout: 4000, interval: 50 });
   });
+
+  it('rebuilds after a save, and after a commit that leaves the pages as they are', async () => {
+    service = new VaultService({ lastVault: null, recent: [] });
+    await service.select(vaultGit);
+    const { versions } = recordEmits(service);
+    const commits = service.model?.commits.length ?? 0;
+    expect(commits).toBeGreaterThan(0);
+
+    // Polled on the model rather than on the next emit: one change can cause more than one rebuild.
+    await writeVault(vaultGit, ['entities/saved']);
+    await vi.waitFor(() => expect(pageIds()).toContain('entities/saved'), { timeout: 4000, interval: 50 });
+    expect(service.model?.commits).toHaveLength(commits);
+
+    await commitAll(vaultGit, 'entities/saved: first version', '2026-01-06T09:00:00Z');
+    await vi.waitFor(() => expect(service?.model?.commits).toHaveLength(commits + 1), { timeout: 4000, interval: 50 });
+    // The version announced is the one a client will find.
+    expect(versions.at(-1)).toBe(service.version);
+    expect(service.model?.version).toBe(service.version);
+  }, 10_000);
 });

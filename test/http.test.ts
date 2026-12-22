@@ -2,7 +2,7 @@ import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildVaultModel } from '../src/core/model.ts';
 import { createHandler } from '../src/server/http.ts';
 import type { VaultService } from '../src/server/service.ts';
@@ -37,8 +37,12 @@ const service = {
   select: async (path: string): Promise<void> => {
     selected.push(path);
   },
-  subscribe: (): (() => void) => () => undefined,
+  subscribe: (listener: (version: number) => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
 };
+const listeners = new Set<(version: number) => void>();
 
 async function write(path: string, text: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -245,6 +249,63 @@ describe('/api/page and /api/open', () => {
     const reply = await send('/api/nope');
     expect(reply.status).toBe(404);
     expect(code(reply)).toBe('not-found');
+  });
+});
+
+describe('GET /api/events', () => {
+  it('sends the current model version at once, then every new one, until the client leaves', async () => {
+    // Its own request: `send` waits for the end of the response, and this one has none.
+    const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { host: `127.0.0.1:${port}` }, agent: false });
+    try {
+      let received = '';
+      const type = await new Promise<string | undefined>((resolve, reject) => {
+        req.on('error', reject);
+        req.on('response', (res) => {
+          res.setEncoding('utf8').on('data', (chunk: string) => (received += chunk));
+          res.on('error', () => undefined);
+          resolve(res.headers['content-type']);
+        });
+        req.end();
+      });
+      expect(type).toBe('text/event-stream; charset=utf-8');
+      await vi.waitFor(() => expect(received).toBe('event: model\ndata: {"version":1}\n\n'));
+      for (const listener of listeners) listener(2);
+      await vi.waitFor(() => expect(received).toContain('event: model\ndata: {"version":2}\n\n'));
+    } finally {
+      req.on('error', () => undefined);
+      req.destroy();
+    }
+    await vi.waitFor(() => expect(listeners.size).toBe(0));
+  });
+});
+
+describe('POST /api/recall', () => {
+  const recall = (body: string): Promise<Reply> => post('/api/recall', { origin: sameOrigin(), 'content-type': 'application/json' }, body);
+  const withRecall = (available: boolean): VaultModel => ({
+    ...model,
+    vault: { ...model.vault, capabilities: { ...model.vault.capabilities, recall: available } },
+  });
+
+  afterEach(() => {
+    service.model = model;
+  });
+
+  it('answers 501 for a vault without retrieve.py', async () => {
+    service.model = withRecall(false);
+    const reply = await recall('{"query":"how is it deployed?"}');
+    expect(reply.status).toBe(501);
+    expect(code(reply)).toBe('unsupported');
+  });
+
+  it.each([
+    ['no query', '{}'],
+    ['a blank query', '{"query":"  "}'],
+    ['a query over 500 characters', JSON.stringify({ query: 'x'.repeat(501) })],
+  ])('answers 400 to %s, before running anything', async (_label, body) => {
+    service.model = withRecall(true);
+    const reply = await recall(body);
+    expect(reply.status).toBe(400);
+    expect(code(reply)).toBe('bad-request');
   });
 });
 

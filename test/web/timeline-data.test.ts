@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Commit } from '../../src/shared/model.ts';
 import { derive } from '../../src/web/app/derived.ts';
 import { activityBuckets, buildTimeline, dayStart } from '../../src/web/views/timeline/data.ts';
-import { webModel, webPage } from './model.ts';
+import { link, webModel, webPage } from './model.ts';
 
 // The timeline counts local calendar days, so it runs in a zone with DST: the two
 // switches make a day step 23 or 25 hours long. The zone is pinned before this
@@ -109,6 +110,37 @@ describe('growth', () => {
     expect(ghost?.deleted).toBe(true);
     expect(ghost?.group).toBe('entity');
     expect(ghost?.kind).toBeNull();
+  });
+});
+
+describe('daily counts', () => {
+  it('counts the commits of each local day', () => {
+    const at = (date: string): Commit => ({ hash: date, date, subject: 's', changes: [] });
+    // 23:30 UTC on the 1st is already the 2nd in Rome.
+    const commits = [at(FIRST), at('2026-06-01T23:30:00Z'), at('2026-06-02T10:00:00+02:00'), at('2026-06-03T10:00:00+02:00')];
+    const data = buildTimeline(derive(webModel({ commits })), NOW);
+    const active = data?.days.filter((d) => d.count > 0).map((d) => [d.key, d.count, d.commits]);
+    expect(active).toEqual([
+      ['2026-03-28', 1, [0]],
+      ['2026-06-02', 2, [1, 2]],
+      ['2026-06-03', 1, [3]],
+    ]);
+    expect(data?.maxPerDay).toBe(2);
+    expect(data?.stats.activeDays).toBe(3);
+  });
+
+  it('adds each dated link once, on the day it was written', () => {
+    const links = [
+      link('entities/a', 'entities/b', '2026-06-02T10:00:00+02:00'),
+      link('entities/a', 'entities/c', '2026-06-01T10:00:00+02:00'),
+      link('entities/a', 'entities/d', null),
+    ];
+    const commits = [{ hash: 'a', date: FIRST, subject: 's', changes: [] }];
+    const data = buildTimeline(derive(webModel({ commits, links })), NOW);
+    const on = (key: string): number | undefined => data?.links.find((l) => l.key === key)?.count;
+    expect([on('2026-05-31'), on('2026-06-01'), on('2026-06-02')]).toEqual([0, 1, 2]);
+    expect(data?.links.at(-1)?.count).toBe(2);
+    expect(data?.linksUndated).toBe(1);
   });
 });
 
