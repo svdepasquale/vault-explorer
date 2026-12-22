@@ -209,10 +209,12 @@ function setUpGalaxy(fg: Instance, palette: Palette): () => void {
 /** Galaxy filament of a link: faint by default, bright on the focus or lens, nearly gone outside it. */
 function filamentLook(l: Link3D, style: StyleContext): { color: string; opacity: number } {
   const { palette } = style;
-  const { color, dimmed } = edgeColor(l.attrs, l.typed, endpoint(l.source), endpoint(l.target), style);
+  const [source, target] = [endpoint(l.source), endpoint(l.target)];
+  const { color, dimmed } = edgeColor(l.attrs, l.typed, source, target, style);
   if (dimmed) return { color: palette.ink3, opacity: GALAXY.opacity.dimmed };
-  // With a focus or a lens on, every edge still lit belongs to it.
-  const lit = style.highlight !== null || focusOf(style) !== null;
+  // With a lens on, every edge not dimmed belongs to it.
+  const focus = focusOf(style);
+  const lit = style.highlight !== null || source === focus || target === focus;
   const opacity = lit ? GALAXY.opacity.lit : l.typed ? GALAXY.opacity.typed : GALAXY.opacity.body;
   // bodyEdge is tuned as an opaque line on the surface: at filament opacity it would vanish.
   if (!l.typed) return { color: palette.ink3, opacity };

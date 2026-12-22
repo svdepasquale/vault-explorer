@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Page } from '../../src/shared/model.ts';
 import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
 import { DEFAULT_GRAPH, type GraphSettings } from '../../src/web/app/store.ts';
@@ -50,6 +51,50 @@ describe('hover highlight', () => {
   it('dims neighbours joined only by edges the filters hide', () => {
     expect(lookOf('entities/y', { ...settings, predicate: 'part_of' }, null).dimmed).toBe(true);
     expect(lookOf('entities/z', { ...settings, showRelations: false }, null).dimmed).toBe(true);
+  });
+});
+
+describe('focus on a neighbourhood', () => {
+  // a chain a - b - c - d: at two hops from a, c is in and d is out.
+  const chain = derive(
+    webModel({
+      pages: ['a', 'b', 'c', 'd'].map((id) => webPage(`entities/${id}`)),
+      links: [link('entities/a', 'entities/b', null), link('entities/b', 'entities/c', null), link('entities/c', 'entities/d', null)],
+    }),
+  );
+  const chainGraph = buildGraph(chain);
+
+  function at(focusDepth: number, hovered: string | null, patch: Partial<GraphSettings> = {}) {
+    const settings: GraphSettings = { ...DEFAULT_GRAPH, focusDepth, ...patch };
+    const visible = computeVisible(chainGraph, chain, settings, 'entities/a', null);
+    const base = { derived: chain, settings, selected: 'entities/a', highlight: null, palette: PALETTES.light, time: null, visible };
+    const ctx = withHover(chainGraph, base, hovered);
+    const looks = Object.fromEntries([...visible].map((id) => [id.at(-1), nodeLook(chain.pageById.get(id) as Page, ctx)]));
+    const edge = chainGraph.getEdgeAttributes('entities/b', 'entities/c');
+    return { looks, edge: edgeColor(edge, false, 'entities/b', 'entities/c', ctx) };
+  }
+
+  it('draws the pages and edges past the first hop in full', () => {
+    const { looks, edge } = at(2, null);
+    expect(Object.keys(looks)).toEqual(['a', 'b', 'c']);
+    expect(looks['c']).toMatchObject({ color: PALETTES.light.kind.entity, dimmed: false });
+    expect(edge).toEqual({ color: PALETTES.light.bodyEdge, dimmed: false });
+  });
+
+  it('names only the direct neighbours by itself', () => {
+    const { looks } = at(2, null);
+    expect([looks['a'], looks['b'], looks['c']].map((l) => l?.forceLabel)).toEqual([true, true, false]);
+  });
+
+  it('dims around the page under the pointer, as on the whole graph', () => {
+    const { looks, edge } = at(3, 'entities/d');
+    expect(['a', 'b', 'c', 'd'].map((id) => looks[id]?.dimmed)).toEqual([true, true, false, false]);
+    expect(edge.dimmed).toBe(true);
+  });
+
+  it('still fades the pages without the highlighted tag', () => {
+    const { looks } = at(2, null, { colorBy: 'emphasis', emphasis: { field: 'tag', value: 'none' } });
+    expect(looks['c']).toMatchObject({ color: PALETTES.light.dim, dimmed: true });
   });
 });
 

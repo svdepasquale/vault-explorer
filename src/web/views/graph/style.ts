@@ -134,6 +134,12 @@ export function focusOf(ctx: Pick<StyleContext, 'hovered' | 'selected' | 'settin
   return focus !== null && ctx.visible.has(focus) ? focus : null;
 }
 
+/**
+ * Whether the focus fades what is not joined to it. A neighbourhood of 1-3 hops is already
+ * narrowed to the pages of the selected one, so there only the pointer fades the others.
+ */
+const focusFades = (ctx: StyleContext): boolean => ctx.hovered !== null || ctx.settings.focusDepth === 0;
+
 /** The focus page and its neighbours through edges drawn under the filters and the time cursor. */
 export function focusNeighbors(
   graph: VaultGraph,
@@ -173,6 +179,7 @@ export interface NodeLook {
 /** Final look of a visible node: base color, then recall lens, focus or time-travel emphasis. */
 export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   const look: NodeLook = { color: baseColor(page, ctx), forceLabel: false, dimmed: false, sizeBoost: 0, labelPrefix: '', z: 1 };
+  const focus = focusOf(ctx);
   if (ctx.highlight) {
     const rank = ctx.highlight.ranks[page.id];
     if (rank !== undefined) {
@@ -185,15 +192,13 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
       look.dimmed = true;
       look.z = 0;
     }
-  } else if (focusOf(ctx)) {
-    if (ctx.near.has(page.id)) {
-      look.forceLabel = true;
-      look.z = 2;
-    } else {
-      look.color = ctx.palette.dim;
-      look.dimmed = true;
-      look.z = 0;
-    }
+  } else if (focus && ctx.near.has(page.id)) {
+    look.forceLabel = true;
+    look.z = 2;
+  } else if (focus && focusFades(ctx)) {
+    look.color = ctx.palette.dim;
+    look.dimmed = true;
+    look.z = 0;
   } else if (ctx.settings.colorBy === 'emphasis' && ctx.settings.emphasis.value) {
     // The page open in the panel keeps its name, also when it is not one of those highlighted.
     if (page.id === ctx.selected) look.forceLabel = true;
@@ -233,7 +238,7 @@ export function edgeColor(
     if (ctx.highlight.ranks[source] === undefined || ctx.highlight.ranks[target] === undefined) dimmed = true;
   } else {
     const focus = focusOf(ctx);
-    if (focus && source !== focus && target !== focus) dimmed = true;
+    if (focus && focusFades(ctx) && source !== focus && target !== focus) dimmed = true;
   }
   if (dimmed) color = ctx.palette.dimEdge;
   return { color, dimmed };
