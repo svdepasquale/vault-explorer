@@ -10,8 +10,9 @@ const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [
   { id: 'emphasis', label: 'Highlight', hint: 'Highlight one domain, tag or status' },
 ];
 
-const VIEW_MODES: { id: '2d' | '3d' | 'galaxy'; label: string; hint: string; patch: Partial<GraphSettings> }[] = [
-  { id: '2d', label: '2D', hint: 'Flat map (sigma.js)', patch: { dimension: '2d' } },
+const VIEW_MODES: { id: '2d' | 'map' | '3d' | 'galaxy'; label: string; hint: string; patch: Partial<GraphSettings> }[] = [
+  { id: '2d', label: '2D', hint: 'Flat graph (sigma.js)', patch: { dimension: '2d' } },
+  { id: 'map', label: 'Map', hint: 'Regions of pages that link to each other; zoom in to read them', patch: { dimension: 'map' } },
   { id: '3d', label: '3D', hint: 'Rotatable 3D force graph (three.js)', patch: { dimension: '3d', look: 'classic' } },
   {
     id: 'galaxy',
@@ -47,7 +48,8 @@ export function GraphControls({
 
   const values =
     settings.emphasis.field === 'domain' ? derived.domains : settings.emphasis.field === 'status' ? derived.statuses : derived.tags;
-  const viewMode = settings.dimension === '2d' ? '2d' : settings.look === 'galaxy' ? 'galaxy' : '3d';
+  const viewMode = settings.dimension !== '3d' ? settings.dimension : settings.look === 'galaxy' ? 'galaxy' : '3d';
+  const map = settings.dimension === 'map';
   const usedPredicates = new Set(derived.model.relations.map((r) => r.predicate));
   const asymmetric = derived.model.relations.filter(isOneSided).length;
 
@@ -82,29 +84,31 @@ export function GraphControls({
             </div>
           </div>
 
-          <div className="control-group">
-            <span className="control-label">Labels</span>
-            <div className="segmented" role="radiogroup" aria-label="Node labels">
-              {(
-                [
-                  { id: 'hover', label: 'On hover', hint: 'Names only for the page under the pointer (or selected) and its connections' },
-                  { id: 'always', label: 'Always', hint: 'Names on every node there is room for' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={settings.labels === m.id}
-                  className={settings.labels === m.id ? 'active' : ''}
-                  title={m.hint}
-                  onClick={() => updateGraph({ labels: m.id })}
-                >
-                  {m.label}
-                </button>
-              ))}
+          {!map && (
+            <div className="control-group">
+              <span className="control-label">Labels</span>
+              <div className="segmented" role="radiogroup" aria-label="Node labels">
+                {(
+                  [
+                    { id: 'hover', label: 'On hover', hint: 'Names only for the page under the pointer (or selected) and its connections' },
+                    { id: 'always', label: 'Always', hint: 'Names on every node there is room for' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.labels === m.id}
+                    className={settings.labels === m.id ? 'active' : ''}
+                    title={m.hint}
+                    onClick={() => updateGraph({ labels: m.id })}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="control-group">
             <span className="control-label">Color</span>
@@ -165,14 +169,16 @@ export function GraphControls({
               <input type="checkbox" checked={settings.showBodyLinks} onChange={(e) => updateGraph({ showBodyLinks: e.target.checked })} />
               Body links
             </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={settings.showAsymmetric}
-                onChange={(e) => updateGraph({ showAsymmetric: e.target.checked })}
-              />
-              Mark one-sided relations ({asymmetric})
-            </label>
+            {!map && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={settings.showAsymmetric}
+                  onChange={(e) => updateGraph({ showAsymmetric: e.target.checked })}
+                />
+                Mark one-sided relations ({asymmetric})
+              </label>
+            )}
             <select
               className="select"
               aria-label="Only this predicate"
@@ -188,13 +194,15 @@ export function GraphControls({
             </select>
           </div>
 
-          <div className="control-group">
-            <span className="control-label">Pages</span>
-            <label className="check">
-              <input type="checkbox" checked={settings.showArchived} onChange={(e) => updateGraph({ showArchived: e.target.checked })} />
-              Archived (index: false)
-            </label>
-          </div>
+          {!map && (
+            <div className="control-group">
+              <span className="control-label">Pages</span>
+              <label className="check">
+                <input type="checkbox" checked={settings.showArchived} onChange={(e) => updateGraph({ showArchived: e.target.checked })} />
+                Archived (index: false)
+              </label>
+            </div>
+          )}
 
           <div className="control-group">
             <span className="control-label">Focus</span>

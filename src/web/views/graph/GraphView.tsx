@@ -7,12 +7,14 @@ import { usePalette } from '../../app/theme.ts';
 import { buildGraph, layoutGraph, loadPositions, savePositions, type Positions } from './build.ts';
 import { GraphControls } from './GraphControls.tsx';
 import { GraphLegend } from './GraphLegend.tsx';
+import { buildRegionMap } from './regions.ts';
 import { Sigma2D } from './Sigma2D.tsx';
 import { computeVisible, edgeVisibility, type StyleContext } from './style.ts';
 import { TimeBar } from './TimeBar.tsx';
 
 // three.js is only fetched when the 3D mode is opened.
 const Graph3D = lazy(() => import('./Graph3D.tsx'));
+const RegionMap = lazy(() => import('./RegionMap.tsx'));
 
 // Layout positions per vault root: shared by view switches, persisted across launches.
 const positionCache = new Map<string, Positions>();
@@ -51,10 +53,14 @@ export default function GraphView() {
     return g;
   }, [derived, positions, root]);
 
-  const visible = useMemo(
-    () => (graph && derived ? computeVisible(graph, derived, settings, selected, time) : new Set<string>()),
-    [graph, derived, settings, selected, time],
-  );
+  const mapped = settings.dimension === 'map';
+  const map = useMemo(() => (graph && derived && mapped ? buildRegionMap(graph, derived) : null), [graph, derived, mapped]);
+
+  const visible = useMemo(() => {
+    if (!graph || !derived) return new Set<string>();
+    const pages = computeVisible(graph, derived, settings, selected, time);
+    return map ? new Set([...pages].filter((id) => map.cells.has(id))) : pages;
+  }, [graph, derived, settings, selected, time, map]);
 
   const ctx = useMemo<Omit<StyleContext, 'hovered' | 'near'> | null>(
     () => (derived ? { derived, settings, selected, highlight, palette, time, visible } : null),
@@ -92,6 +98,10 @@ export default function GraphView() {
       {settings.dimension === '3d' ? (
         <Suspense fallback={<div className="app-empty">Loading 3D…</div>}>
           <Graph3D key={settings.look} look={settings.look} graph={graph} ctx={ctx3d} positions={positions} onReady={onReady} />
+        </Suspense>
+      ) : map ? (
+        <Suspense fallback={<div className="app-empty">Loading the map…</div>}>
+          <RegionMap graph={graph} map={map} ctx={ctx} onReady={onReady} />
         </Suspense>
       ) : (
         <Sigma2D

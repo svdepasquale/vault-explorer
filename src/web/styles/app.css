@@ -1007,6 +1007,129 @@ a.history-hash:hover {
   inset: 0;
 }
 
+.region-map {
+  overflow: hidden;
+}
+
+.region-map svg {
+  display: block;
+  cursor: grab;
+}
+
+.region-map svg:active {
+  cursor: grabbing;
+}
+
+.map-cell {
+  cursor: pointer;
+}
+
+.region-map circle {
+  transform: scale(var(--dot));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.region-map svg.named circle {
+  opacity: 0.45;
+}
+
+.map-lines {
+  fill: none;
+  pointer-events: none;
+  stroke-linejoin: round;
+}
+
+/* The names lie over the map, which keeps the pointer; only a region's name takes a click. */
+.map-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-names > * {
+  position: absolute;
+  /* Not narrower because the edge of the view is near. */
+  width: max-content;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 0 3px var(--surface),
+    0 0 3px var(--surface),
+    0 0 6px var(--surface),
+    0 0 6px var(--surface);
+}
+
+.map-region {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--ink-2);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-region strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.map-region:hover strong {
+  text-decoration: underline;
+}
+
+.map-region.quiet {
+  opacity: 0.35;
+}
+
+.map-page {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.map-page strong {
+  font-weight: 600;
+}
+
+.map-page.over {
+  transform: translate(-50%, 0);
+  white-space: nowrap;
+}
+
+.map-page.dimmed {
+  color: var(--ink-3);
+}
+
+.map-page-text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.map-page-age {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.map-region-card {
+  right: 12px;
+  top: 12px;
+}
+
 .graph-controls {
   position: absolute;
   top: 12px;

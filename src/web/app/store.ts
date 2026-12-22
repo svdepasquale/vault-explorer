@@ -17,8 +17,8 @@ export type ColorMode = 'kind' | 'freshness' | 'emphasis';
 export type EmphasisField = 'domain' | 'tag' | 'status';
 
 export interface GraphSettings {
-  /** 2D map (sigma) or 3D force graph (three.js). */
-  dimension: '2d' | '3d';
+  /** 2D graph (sigma), 3D force graph (three.js), or the map: pages grouped by their links into regions. */
+  dimension: '2d' | '3d' | 'map';
   /** 3D only: 'classic' solid spheres, or 'galaxy' glowing stars on a dark field. */
   look: 'classic' | 'galaxy';
   /** 'hover': names only for the hovered/selected page and its neighbours; 'always': density-limited labels everywhere. */

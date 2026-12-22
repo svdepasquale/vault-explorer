@@ -36,6 +36,7 @@ vault (wiki/**.md + git) → src/core (parse) → VaultModel (src/shared) → sr
 - **sigma's own node drag keeps the graph it was created with** (4.1.2): after `setGraph`, i.e. at every live reload, it moves nodes that are not on screen. `Sigma2D` has its own.
 - **sigma does not see container resizes** (the page panel opening): `Sigma2D` refreshes it from a `ResizeObserver`.
 - ForceAtlas2 in **LinLog** mode on content pages only; navigation pages (`index`, `_index`, `hot`, `log`, `overview`) link to everything and are placed afterwards at their neighbours' centroid. Hidden by default. A remembered position is never moved, so dragged pages stay put and a reload places new pages only; **Re-layout** recomputes the whole map.
+- **The Map's geometry is a function of the links alone** (`regions.ts`): Louvain with a seeded generator over sorted pages, then a Voronoi diagram. Filters and time travel only choose which cells are drawn, so nothing moves when they change. Borders are rounded in the cells, not at drawing time, or the cells show past the coast.
 - **A hash-only navigation does not reload the page**: after `npm run build`, reload explicitly to see the new bundle.
 - `git log -p` prints a tab after file names containing spaces (`+++ b/a b.md\t`); link dates follow a page through renames via the lineages in `readLinkHistory` (`src/core/git.ts`).
 - `3d-force-graph`: `zoomToFit` needs the warm-up done; positions are seeded from the 2D layout so the first frame is already close to the final shape.

@@ -4,6 +4,7 @@ import { useDerived } from '../../app/derived.ts';
 import { FRESHNESS_BUCKETS, freshnessBucket } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import { usePalette } from '../../app/theme.ts';
+import { onMap } from './regions.ts';
 import { matchesEmphasis } from './style.ts';
 
 /** Legend for the active color mode; kind rows double as visibility toggles. */
@@ -55,7 +56,7 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
     );
   } else {
     rows = PAGE_KINDS.map((kind) => {
-      const total = pages.filter((p) => p.kind === kind).length;
+      const total = pages.filter((p) => p.kind === kind && (settings.dimension !== 'map' || onMap(derived, p.id))).length;
       if (!total) return null;
       const hidden = settings.hiddenKinds.includes(kind);
       return (
@@ -79,36 +80,41 @@ export function GraphLegend({ visible }: { visible: Set<string> }) {
   return (
     <div className="graph-legend card" role="group" aria-label="Legend">
       <ul className="legend-list">{rows}</ul>
-      <ul className="legend-list legend-edges">
-        <li className="legend-row">
-          <svg width="26" height="10" aria-hidden="true">
-            {galaxy ? (
-              // The galaxy draws relations as brighter filaments, without arrowheads.
-              <line x1="1" y1="5" x2="25" y2="5" stroke={palette.typedEdge} strokeWidth="2" />
-            ) : (
-              <>
-                <line x1="1" y1="5" x2="19" y2="5" stroke={palette.typedEdge} strokeWidth="2" />
-                <path d="M18 1 L25 5 L18 9 Z" fill={palette.typedEdge} />
-              </>
-            )}
-          </svg>
-          <span className="legend-label">Typed relation</span>
-        </li>
-        <li className="legend-row">
-          <svg width="26" height="10" aria-hidden="true">
-            <line x1="1" y1="5" x2="25" y2="5" stroke={palette.bodyEdge} strokeWidth="1.5" />
-          </svg>
-          <span className="legend-label">Body link</span>
-        </li>
-        {settings.showAsymmetric && (
+      {settings.dimension !== 'map' && (
+        <ul className="legend-list legend-edges">
           <li className="legend-row">
             <svg width="26" height="10" aria-hidden="true">
-              <line x1="1" y1="5" x2="25" y2="5" stroke={palette.status.warning} strokeWidth="2" />
+              {galaxy ? (
+                // The galaxy draws relations as brighter filaments, without arrowheads.
+                <line x1="1" y1="5" x2="25" y2="5" stroke={palette.typedEdge} strokeWidth="2" />
+              ) : (
+                <>
+                  <line x1="1" y1="5" x2="19" y2="5" stroke={palette.typedEdge} strokeWidth="2" />
+                  <path d="M18 1 L25 5 L18 9 Z" fill={palette.typedEdge} />
+                </>
+              )}
             </svg>
-            <span className="legend-label">One-sided relation</span>
+            <span className="legend-label">Typed relation</span>
           </li>
-        )}
-      </ul>
+          <li className="legend-row">
+            <svg width="26" height="10" aria-hidden="true">
+              <line x1="1" y1="5" x2="25" y2="5" stroke={palette.bodyEdge} strokeWidth="1.5" />
+            </svg>
+            <span className="legend-label">Body link</span>
+          </li>
+          {settings.showAsymmetric && (
+            <li className="legend-row">
+              <svg width="26" height="10" aria-hidden="true">
+                <line x1="1" y1="5" x2="25" y2="5" stroke={palette.status.warning} strokeWidth="2" />
+              </svg>
+              <span className="legend-label">One-sided relation</span>
+            </li>
+          )}
+        </ul>
+      )}
+      {settings.dimension === 'map' && (
+        <p className="legend-note">Regions are pages that link to each other. Archived pages, rollups and indexes are left out.</p>
+      )}
       {settings.colorBy === 'kind' && <p className="legend-note">Size = pages linking here. Gray kinds share one hue; labels name them.</p>}
     </div>
   );
