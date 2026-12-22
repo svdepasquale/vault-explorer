@@ -33,7 +33,7 @@ vault (wiki/**.md + git) → src/core (parse) → VaultModel (src/shared) → sr
 
 - **sigma.js v3 blends colors as premultiplied alpha**: `rgba()` edges add up to near-white. Edge colors are opaque hexes pre-blended over the surface (`palette.ts`).
 - **sigma does not see container resizes** (the page panel opening): `Sigma2D` resizes it from a `ResizeObserver`.
-- ForceAtlas2 in **LinLog** mode on content pages only; navigation pages (`index`, `_index`, `hot`, `log`, `overview`) link to everything and are placed afterwards at their neighbours' centroid. Hidden by default.
+- ForceAtlas2 in **LinLog** mode on content pages only; navigation pages (`index`, `_index`, `hot`, `log`, `overview`) link to everything and are placed afterwards at their neighbours' centroid. Hidden by default. A remembered position is never moved, so dragged pages stay put and a reload places new pages only; **Re-layout** recomputes the whole map.
 - **A hash-only navigation does not reload the page**: after `npm run build`, reload explicitly to see the new bundle.
 - `git log -p` prints a tab after file names containing spaces (`+++ b/a b.md\t`); link dates follow a page through renames via the lineages in `readLinkHistory` (`src/core/git.ts`).
 - `3d-force-graph`: `zoomToFit` needs the warm-up done; positions are seeded from the 2D layout so the first frame is already close to the final shape.

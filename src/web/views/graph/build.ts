@@ -138,22 +138,27 @@ export function buildGraph(derived: Derived): VaultGraph {
 /**
  * ForceAtlas2 on the content pages; navigation pages (which link to everything
  * and would collapse the layout onto themselves) are placed afterwards at the
- * centroid of their neighbours. Known positions are reused so live reloads only
- * nudge the picture.
+ * centroid of their neighbours. A page with a remembered position, computed or
+ * dragged, stays exactly there: only new pages are placed, around the others.
+ * `fresh` recomputes them all.
  */
 export function layoutGraph(graph: VaultGraph, previous: Positions, options: { fresh?: boolean } = {}): void {
   const reuse = !options.fresh && previous.size > 0;
-  const content = graph.copy() as VaultGraph;
+  const remembered = (node: string): { x: number; y: number } | undefined => (reuse ? previous.get(node) : undefined);
+  // ForceAtlas2 does not move a node marked `fixed`.
+  const content = graph.copy() as Graph<NodeAttrs & { fixed?: boolean }, EdgeAttrs>;
   graph.forEachNode((node, attrs) => {
     if (attrs.kind === 'nav') content.dropNode(node);
   });
 
+  let placing = false;
   content.forEachNode((node) => {
-    const known = reuse ? previous.get(node) : undefined;
+    const known = remembered(node);
     if (known) {
-      content.mergeNodeAttributes(node, known);
+      content.mergeNodeAttributes(node, { ...known, fixed: true });
       return;
     }
+    placing = true;
     // New page next to its already placed neighbours, else a seeded spot.
     let sx = 0;
     let sy = 0;
@@ -176,7 +181,7 @@ export function layoutGraph(graph: VaultGraph, previous: Positions, options: { f
     });
   });
 
-  if (content.order > 0) {
+  if (placing) {
     const settings = forceAtlas2.inferSettings(content);
     forceAtlas2.assign(content, {
       iterations: reuse ? 80 : 900,
@@ -194,12 +199,19 @@ export function layoutGraph(graph: VaultGraph, previous: Positions, options: { f
   }
 
   content.forEachNode((node, attrs) => {
-    graph.mergeNodeAttributes(node, { x: attrs.x, y: attrs.y });
-    previous.set(node, { x: attrs.x, y: attrs.y });
+    // ForceAtlas2 works in single precision, so even a fixed node comes back rounded.
+    const { x, y } = remembered(node) ?? attrs;
+    graph.mergeNodeAttributes(node, { x, y });
+    previous.set(node, { x, y });
   });
 
   graph.forEachNode((node, attrs) => {
     if (attrs.kind !== 'nav') return;
+    const known = remembered(node);
+    if (known) {
+      graph.mergeNodeAttributes(node, known);
+      return;
+    }
     let sx = 0;
     let sy = 0;
     let n = 0;
