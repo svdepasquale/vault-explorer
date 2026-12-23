@@ -130,7 +130,9 @@ export function createHandler(options: HandlerOptions): (req: IncomingMessage, r
         if (!page || !service.vault) return fail(res, 404, `Unknown page ${id}`, 'not-found');
         try {
           const text = await readFile(join(service.vault, page.path), 'utf8');
-          const body: PageContentResponse = { id, markdown: readFrontmatter(text).body };
+          const { body: markdown } = readFrontmatter(text);
+          const firstLine = text.slice(0, text.length - markdown.length).split('\n').length;
+          const body: PageContentResponse = { id, markdown, firstLine };
           return send(res, 200, body);
         } catch {
           return fail(res, 404, `${page.path} is gone`, 'not-found');

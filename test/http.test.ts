@@ -211,7 +211,7 @@ describe('/api/page and /api/open', () => {
   it('serves the body of a known page without its frontmatter (positive control)', async () => {
     const reply = await send('/api/page?id=entities%2Falpha');
     expect(reply.status).toBe(200);
-    expect(JSON.parse(reply.body)).toEqual({ id: 'entities/alpha', markdown: '# Alpha\n\nVisible body.\n' });
+    expect(JSON.parse(reply.body)).toEqual({ id: 'entities/alpha', markdown: '# Alpha\n\nVisible body.\n', firstLine: 4 });
   });
 
   it('answers 404 for an unknown page id', async () => {

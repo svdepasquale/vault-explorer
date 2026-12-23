@@ -291,6 +291,8 @@ export interface PageContentResponse {
   id: string;
   /** Body without the frontmatter block. */
   markdown: string;
+  /** Line of the file the body starts at, 1-based. */
+  firstLine: number;
 }
 
 export interface RecallCandidate {
