@@ -1,4 +1,4 @@
-import type { Commit, PageKind, VaultModel } from '../../../shared/model.ts';
+import type { PageKind, VaultModel } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
 import { shortLabel } from '../../app/format.ts';
 
@@ -15,10 +15,6 @@ export const GROUP_LABELS: Record<Group, string> = {
   profile: 'Profile',
   other: 'Other',
 };
-
-export function isGroup(value: string): value is Group {
-  return (GROUPS as readonly string[]).includes(value);
-}
 
 export function groupOfKind(kind: PageKind): Group {
   return kind === 'entity' || kind === 'source' || kind === 'runbook' || kind === 'profile' ? kind : 'other';
@@ -87,6 +83,7 @@ export function weekday(ms: number): number {
 const DAY_FORMAT = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
 const TIME_FORMAT = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const SHORT_DAY_FORMAT = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' });
 const MONTH_FORMAT = new Intl.DateTimeFormat('en-GB', { month: 'short' });
 const MONTH_YEAR_FORMAT = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
 
@@ -99,6 +96,11 @@ export function formatDay(day: string | number): string {
 /** `Sun, 27 Sep 2026` → `Sun 27 Sep 2026`. */
 export function formatWeekday(ms: number): string {
   return WEEKDAY_FORMAT.format(ms).replace(',', '');
+}
+
+/** `27 Sep`. */
+export function formatShortDay(ms: number): string {
+  return SHORT_DAY_FORMAT.format(ms);
 }
 
 export function formatTime(ms: number): string {
@@ -180,18 +182,6 @@ export interface Lifeline {
   commits: number;
 }
 
-export interface TimelineStats {
-  firstCommit: string;
-  lastCommit: string;
-  commits: number;
-  activeDays: number;
-  totalDays: number;
-  /** Every page that ever existed: the live ones plus the deleted ones. */
-  pagesCreated: number;
-  pagesDeleted: number;
-  pagesNow: number;
-}
-
 export interface TimelineData {
   /** Local midnight of the first commit's day. */
   start: number;
@@ -208,11 +198,6 @@ export interface TimelineData {
   links: LinkPoint[];
   linksUndated: number;
   lifelines: Lifeline[];
-  /** Per commit index: its local day key. */
-  commitDay: string[];
-  /** Per commit index: the kind groups of the pages it changed. */
-  commitGroups: Set<Group>[];
-  stats: TimelineStats;
 }
 
 function emptyCounts(): GroupCounts {
@@ -222,12 +207,6 @@ function emptyCounts(): GroupCounts {
 function commitTime(model: VaultModel, index: number | undefined): number | null {
   const commit = index === undefined ? undefined : model.commits[index];
   return commit ? Date.parse(commit.date) : null;
-}
-
-/** Group of any id a commit touched: live pages by kind, deleted ones by folder. */
-export function groupOfId(derived: Derived, id: string): Group {
-  const page = derived.pageById.get(id);
-  return page ? groupOfKind(page.kind) : groupOfPath(id);
 }
 
 export function buildTimeline(derived: Derived, now = Date.now()): TimelineData | null {
@@ -259,24 +238,14 @@ export function buildTimeline(derived: Derived, now = Date.now()): TimelineData 
   if (!monthLabels.has(0) && !monthLabels.has(1) && !monthLabels.has(2)) monthLabels.set(0, formatMonth(start, monthLabels.size === 0));
   const weeks = (days[days.length - 1]?.week ?? 0) + 1;
 
-  const commitDay: string[] = [];
-  const commitGroups: Set<Group>[] = [];
-  model.commits.forEach((c: Commit, i) => {
-    const key = dayKey(Date.parse(c.date));
-    commitDay.push(key);
-    const cell = dayIndex.get(key);
+  model.commits.forEach((c, i) => {
+    const cell = dayIndex.get(dayKey(Date.parse(c.date)));
     if (cell) {
       cell.count += 1;
       cell.commits.push(i);
     }
-    commitGroups.push(new Set(c.changes.map((ch) => groupOfId(derived, ch.id))));
   });
-  let maxPerDay = 0;
-  let activeDays = 0;
-  for (const cell of days) {
-    maxPerDay = Math.max(maxPerDay, cell.count);
-    if (cell.count > 0) activeDays += 1;
-  }
+  const maxPerDay = days.reduce((max, cell) => Math.max(max, cell.count), 0);
 
   // Growth: +1 when a page is born, −1 when a deleted page goes; sampled at the end of each day.
   const events: { time: number; group: Group; delta: number }[] = [];
@@ -365,18 +334,6 @@ export function buildTimeline(derived: Derived, now = Date.now()): TimelineData 
     links,
     linksUndated: model.links.length - linkTimes.length,
     lifelines,
-    commitDay,
-    commitGroups,
-    stats: {
-      firstCommit: first.date,
-      lastCommit: last.date,
-      commits: model.commits.length,
-      activeDays,
-      totalDays: days.length,
-      pagesCreated: model.pages.length + model.ghosts.length,
-      pagesDeleted: model.ghosts.length,
-      pagesNow: model.pages.length,
-    },
   };
 }
 
@@ -422,4 +379,12 @@ export function bucketLabel(bounds: readonly number[], index: number): string {
   const next = bounds[index + 1];
   if (next === undefined) return `${lo}+`;
   return next - 1 === lo ? String(lo) : `${lo}–${next - 1}`;
+}
+
+// ── lifelines ──────────────────────────────────────────────────────────────
+
+/** The rows whose name, title or id holds the query, in any case. */
+export function searchLifelines(rows: readonly Lifeline[], query: string): Lifeline[] {
+  const q = query.trim().toLowerCase();
+  return rows.filter((r) => !q || r.id.toLowerCase().includes(q) || (r.title?.toLowerCase().includes(q) ?? false));
 }

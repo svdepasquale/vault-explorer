@@ -44,7 +44,6 @@ describe('calendar cells', () => {
     expect(data.days[0]?.key).toBe('2026-03-28');
     expect(data.todayKey).toBe('2026-11-02');
     expect(data.days.length).toBe(220);
-    expect(data.stats.totalDays).toBe(220);
     expect(data.days.map((d) => d.key)).toEqual([...new Set(data.days.map((d) => d.key))]);
     expect(data.days.every((d) => d.time === dayStart(d.key))).toBe(true);
   });
@@ -96,9 +95,6 @@ describe('month labels', () => {
 describe('growth', () => {
   it('counts a ghost while it is alive and drops it after its deletion', () => {
     const data = timeline();
-    expect(data.stats.pagesCreated).toBe(3);
-    expect(data.stats.pagesDeleted).toBe(1);
-    expect(data.stats.pagesNow).toBe(2);
     expect(data.growth.find((g) => g.key === '2026-04-30')?.total).toBe(1);
     expect(data.growth.find((g) => g.key === '2026-06-01')?.total).toBe(2);
     expect(data.growth.find((g) => g.key === '2026-11-02')?.total).toBe(2);
@@ -126,7 +122,6 @@ describe('daily counts', () => {
       ['2026-06-03', 1, [3]],
     ]);
     expect(data?.maxPerDay).toBe(2);
-    expect(data?.stats.activeDays).toBe(3);
   });
 
   it('adds each dated link once, on the day it was written', () => {
