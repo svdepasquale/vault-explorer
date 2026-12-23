@@ -1,28 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Page } from '../../shared/model.ts';
 import { useDerived } from '../app/derived.ts';
 import { shortLabel } from '../app/format.ts';
+import { cutAt, fromMatch, searchPages } from '../app/search.ts';
 import { useStore } from '../app/store.ts';
 import { KindDot } from './KindBadge.tsx';
 
-function score(page: Page, q: string): number {
-  const stem = page.stem.toLowerCase();
-  const title = page.title.toLowerCase();
-  if (stem === q) return 100;
-  if (stem.startsWith(q)) return 80;
-  if (title.startsWith(q)) return 70;
-  if (stem.includes(q)) return 60;
-  if (title.includes(q)) return 50;
-  if (page.tags.some((t) => t.toLowerCase() === q)) return 40;
-  if (page.id.toLowerCase().includes(q)) return 30;
-  if (page.description?.toLowerCase().includes(q)) return 20;
-  return 0;
+const SHOWN = 12;
+
+/** A text with the searched words set in bold. */
+function Found({ text, query }: { text: string; query: string }) {
+  return cutAt(text, query).map((part, i) =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text, in order
+    i % 2 ? <mark key={i}>{part}</mark> : part,
+  );
 }
 
 /** Search box with a result list; ⌘K / Ctrl-K focuses it. */
-export function QuickOpen() {
+export function QuickOpen({ compact }: { compact: boolean }) {
   const derived = useDerived();
   const select = useStore((s) => s.select);
+  const askRecall = useStore((s) => s.askRecall);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -40,23 +37,22 @@ export function QuickOpen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!derived || !q) return [];
-    return derived.model.pages
-      .map((p) => ({ p, s: score(p, q) }))
-      .filter((r) => r.s > 0)
-      .sort((a, b) => b.s - a.s || a.p.id.localeCompare(b.p.id))
-      .slice(0, 12)
-      .map((r) => r.p);
-  }, [derived, query]);
+  const text = query.trim();
+  const results = useMemo(() => (derived ? searchPages(derived.model.pages, text).slice(0, SHOWN) : []), [derived, text]);
+  const recall = text !== '' && derived?.model.vault.capabilities.recall === true;
+  const rows = results.length + (recall ? 1 : 0);
 
-  const choose = (page: Page | undefined): void => {
-    if (!page) return;
-    select(page.id);
+  const done = (): void => {
     setQuery('');
     setOpen(false);
     inputRef.current?.blur();
+  };
+  const choose = (i: number): void => {
+    const match = results[i];
+    if (match) select(match.page.id);
+    else if (recall) askRecall(text);
+    else return;
+    done();
   };
 
   return (
@@ -65,7 +61,7 @@ export function QuickOpen() {
         ref={inputRef}
         type="search"
         className="quick-open-input"
-        placeholder={derived ? `Search ${derived.model.pages.length} pages  ⌘K` : 'Search'}
+        placeholder={derived && !compact ? `Search ${derived.model.pages.length} pages  ⌘K` : 'Search  ⌘K'}
         aria-label="Search pages"
         value={query}
         disabled={!derived}
@@ -79,12 +75,12 @@ export function QuickOpen() {
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActive((a) => Math.min(results.length - 1, a + 1));
+            setActive((a) => Math.min(rows - 1, a + 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             setActive((a) => Math.max(0, a - 1));
           } else if (e.key === 'Enter') {
-            choose(results[active]);
+            choose(active);
           } else if (e.key === 'Escape') {
             e.preventDefault();
             setQuery('');
@@ -92,23 +88,46 @@ export function QuickOpen() {
           }
         }}
       />
-      {open && results.length > 0 && (
+      {open && rows > 0 && (
         <ul className="quick-open-results" aria-label="Matching pages">
-          {results.map((page, i) => (
+          {results.map(({ page, field, text: where }, i) => (
             <li key={page.id}>
               <button
                 type="button"
                 className={`quick-open-item${i === active ? ' active' : ''}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setActive(i)}
-                onClick={() => choose(page)}
+                onClick={() => choose(i)}
               >
                 <KindDot kind={page.kind} />
-                <span className="quick-open-stem">{shortLabel(page.id)}</span>
-                <span className="quick-open-title">{page.title !== page.stem ? page.title : page.folder}</span>
+                <span className="quick-open-stem">
+                  <Found text={shortLabel(page.id)} query={text} />
+                </span>
+                <span className="quick-open-title">
+                  {page.title === page.stem ? page.folder : field === 'title' ? <Found text={page.title} query={text} /> : page.title}
+                </span>
+                {(field === 'tag' || field === 'description') && (
+                  <span className="quick-open-why">
+                    {field === 'tag' ? '#' : ''}
+                    <Found text={field === 'description' ? fromMatch(where, text) : where} query={text} />
+                  </span>
+                )}
               </button>
             </li>
           ))}
+          {recall && (
+            <li>
+              <button
+                type="button"
+                className={`quick-open-item quick-open-recall${active === results.length ? ' active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(results.length)}
+                onClick={() => choose(results.length)}
+              >
+                Search Recall for “{text}”
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>

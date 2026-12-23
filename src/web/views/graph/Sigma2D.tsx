@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Sigma from 'sigma';
 import { type EdgeLayer, extremityArrow } from 'sigma/rendering';
-import type { MouseCoords } from 'sigma/types';
+import type { CameraState, MouseCoords } from 'sigma/types';
+import { cameraOf, keepCamera } from '../../app/cameras.ts';
 import type { Palette } from '../../app/palette.ts';
 import { useStore } from '../../app/store.ts';
 import type { EdgeAttrs, NodeAttrs, Positions, VaultGraph } from './build.ts';
 import { edgeDisplay, nodeDisplay } from './display.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
+import { type Box, overlaps } from './labels.ts';
+import type { Insets } from './RegionMap.tsx';
 import { type StyleContext, withHover } from './style.ts';
 
 type VaultSigma = Sigma<NodeAttrs, EdgeAttrs>;
@@ -81,11 +84,17 @@ function drawHover(context: CanvasRenderingContext2D, data: NamedNode, palette: 
   context.fill();
 }
 
+/** Whether a name would run under one of the cards over the graph. */
+function covered({ x, y, size, label }: NamedNode, cards: Box[]): boolean {
+  const box = { x: x + size, y: y - 9, w: 8 + 6.8 * label.length, h: 18 };
+  return cards.some((card) => overlaps(box, card));
+}
+
 /** Draws the names over the map. Sigma picks which ones fit; this is how they look. */
-function drawNames(sigma: VaultSigma, context: CanvasRenderingContext2D, { palette, hovered, selected }: StyleContext): void {
+function drawNames(sigma: VaultSigma, context: CanvasRenderingContext2D, { palette, hovered, selected }: StyleContext, cards: Box[]): void {
   const { canvas } = context;
   const named = (nodes: Set<string | null>) => [...nodes].map((node) => namedNode(sigma, node)).filter((data) => data !== null);
-  const labels = named(sigma.getNodeDisplayedLabels());
+  const labels = named(sigma.getNodeDisplayedLabels()).filter((data) => !covered(data, cards));
   const marked = named(new Set([hovered, selected]));
   if (labels.length + marked.length === 0) {
     // Only once: Chromium can bring an old picture back when a blank canvas is cleared again.
@@ -102,8 +111,38 @@ function drawNames(sigma: VaultSigma, context: CanvasRenderingContext2D, { palet
   for (const data of marked) drawHover(context, data, palette);
 }
 
+/** The camera that shows some pages in the part of the view the cards leave free; null when none of them is drawn. */
+function framing(sigma: VaultSigma, ids: Iterable<string>, { left, right, top, bottom }: Insets, closest: number) {
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const id of ids) {
+    const d = sigma.getNodeDisplayData(id);
+    if (!d) continue;
+    [minX, minY, maxX, maxY] = [Math.min(minX, d.x), Math.min(minY, d.y), Math.max(maxX, d.x), Math.max(maxY, d.y)];
+  }
+  if (!Number.isFinite(minX)) return null;
+  const { width, height } = sigma.getDimensions();
+  const cameraState = { x: 0.5, y: 0.5, ratio: 1, angle: 0 };
+  const [a, b] = [0, 100].map((x) => sigma.viewportToFramedGraph({ x, y: 0 }, { cameraState }));
+  const unit = ((b?.x ?? 1) - (a?.x ?? 0)) / 100; // graph units in a pixel at ratio 1
+  const [w, h] = [Math.max(80, width - left - right - 40), Math.max(80, height - top - bottom - 40)];
+  const ratio = Math.min(4, Math.max(closest, (maxX - minX) / (unit * w), (maxY - minY) / (unit * h)));
+  // The middle of the free part is off the middle of the view, and the graph's y goes up.
+  return {
+    x: (minX + maxX) / 2 - ((left - right) / 2) * unit * ratio,
+    y: (minY + maxY) / 2 + ((top - bottom) / 2) * unit * ratio,
+    ratio,
+    angle: 0,
+  };
+}
+
 /** Fingers still on the screen; none for a mouse. */
 const fingers = ({ original }: MouseCoords): number => ('touches' in original ? original.touches.length : 0);
+
+/** How the graph was left: the camera, and the pages it was framed on. */
+interface Left {
+  camera: CameraState;
+  framed: string | null;
+}
 
 /** Sigma's double-click window, and how long a single click waits before opening the panel. */
 const DOUBLE_CLICK_MS = 300;
@@ -114,11 +153,14 @@ export interface Sigma2DProps {
   positions: Positions;
   onPositionsChange: () => void;
   layoutTick: number;
+  /** The space to keep clear when the graph is framed, and the cards over it. */
+  insets: Insets;
+  cards: Box[];
   /** Registers camera actions with the parent (fit button). */
   onReady: (api: { fit: () => void } | null) => void;
 }
 
-export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, onReady }: Sigma2DProps) {
+export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, insets, cards, onReady }: Sigma2DProps) {
   const select = useStore((s) => s.select);
   const updateGraph = useStore((s) => s.updateGraph);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -128,7 +170,15 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
   const rendered = withHover(graph, ctx, hovered);
   const styleRef = useRef<StyleContext>(rendered);
   styleRef.current = rendered;
+  const roomRef = useRef({ insets, cards });
+  roomRef.current = { insets, cards };
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { root } = ctx.derived.model.vault;
+  const keptRef = useRef(cameraOf<Left>('2d', root));
+  const framedRef = useRef(keptRef.current?.framed ?? null);
+  /** Where the camera is on its way to, for a view that is left before it gets there. */
+  const goalRef = useRef<CameraState | null>(null);
+  const drawnTick = useRef(layoutTick);
   const positionsRef = useRef({ positions, onPositionsChange });
   positionsRef.current = { positions, onPositionsChange };
 
@@ -167,10 +217,24 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
       },
     });
     sigmaRef.current = sigma;
-    onReady({ fit: () => void sigma.getCamera().reset({ duration: 350 }) });
+    const all = () => framing(sigma, styleRef.current.visible, roomRef.current.insets, 0.1);
+    onReady({
+      fit: () => {
+        const camera = all();
+        if (camera) void sigma.getCamera().animate(camera, { duration: 350 });
+      },
+    });
+    sigma.getCamera().on('animationStart', ({ to }) => {
+      goalRef.current = to;
+    });
+    sigma.getCamera().on('animationEnd', ({ to }) => {
+      if (goalRef.current === to) goalRef.current = null;
+    });
+    const first = keptRef.current?.camera ?? all();
+    if (first) sigma.getCamera().setState(first);
 
     const names = sigma.createCanvas('names', { afterLayer: 'stage', style: { width: '100%', height: '100%' } }).getContext('2d');
-    if (names) sigma.on('afterRender', () => drawNames(sigma, names, styleRef.current));
+    if (names) sigma.on('afterRender', () => drawNames(sigma, names, styleRef.current, roomRef.current.cards));
 
     // Drag a node to move it; the new spot is remembered with the layout. A press that moves
     // no further than a few pixels of trackpad jitter is a click, and opens the page panel only
@@ -233,10 +297,16 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
     () => () => {
       if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
       onReady(null);
+      const camera = goalRef.current ?? sigmaRef.current?.getCamera().getState();
+      goalRef.current = null;
+      if (camera) {
+        keptRef.current = { camera, framed: framedRef.current };
+        keepCamera('2d', root, keptRef.current);
+      }
       sigmaRef.current?.kill();
       sigmaRef.current = null;
     },
-    [onReady],
+    [onReady, root],
   );
 
   // The page panel changes the canvas width without a window resize.
@@ -254,17 +324,19 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
   }, [ctx, hovered, layoutTick]);
 
   useEffect(() => {
-    if (layoutTick === 0) return;
+    // Only a Redraw asked for while this view is open: one from before is in the kept camera.
+    if (layoutTick === drawnTick.current) return;
+    drawnTick.current = layoutTick;
     const sigma = sigmaRef.current;
     if (!sigma) return;
     sigma.setCustomBBox(null);
-    sigma.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
     sigma.refresh();
+    const camera = framing(sigma, styleRef.current.visible, roomRef.current.insets, 0.1);
+    if (camera) sigma.getCamera().cancelAnimation().setState(camera);
   }, [layoutTick]);
 
   // Frame the focus neighbourhood or the recall hits; reset once when leaving that mode.
   // Keyed on the framed ids, so display-only setting changes keep the user's zoom.
-  const framedRef = useRef(false);
   const { highlight, selected, visible } = ctx;
   const focusDepth = ctx.settings.focusDepth;
   const framedIds = highlight
@@ -277,30 +349,10 @@ export function Sigma2D({ graph, ctx, positions, onPositionsChange, layoutTick, 
   useEffect(() => {
     const sigma = sigmaRef.current;
     if (!sigma) return;
-    const ids = framedIds;
-    if (!ids) {
-      if (framedRef.current) {
-        framedRef.current = false;
-        void sigma.getCamera().reset({ duration: 350 });
-      }
-      return;
-    }
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const id of ids) {
-      const d = sigma.getNodeDisplayData(id);
-      if (!d) continue;
-      minX = Math.min(minX, d.x);
-      maxX = Math.max(maxX, d.x);
-      minY = Math.min(minY, d.y);
-      maxY = Math.max(maxY, d.y);
-    }
-    if (!Number.isFinite(minX)) return;
-    framedRef.current = true;
-    const ratio = Math.min(1.2, Math.max(0.12, Math.max(maxX - minX, maxY - minY) * 1.35));
-    void sigma.getCamera().animate({ x: (minX + maxX) / 2, y: (minY + maxY) / 2, ratio }, { duration: 400 });
+    if (framedKey === framedRef.current) return;
+    framedRef.current = framedKey;
+    const camera = framing(sigma, framedIds ?? visible, roomRef.current.insets, framedIds ? 0.12 : 0.1);
+    if (camera) void sigma.getCamera().animate(camera, { duration: 400 });
     // framedIds is read from the render that changed framedKey.
   }, [framedKey]);
 

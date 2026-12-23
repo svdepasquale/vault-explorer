@@ -1,5 +1,5 @@
 import type { Commit, CommitChange, HealthIssue, Link, Page, Relation, VaultModel } from '../../shared/model.ts';
-import { calendarDaysSince } from './dates.ts';
+import { calendarDaysSince, startOfLocalDay } from './dates.ts';
 import { useStore } from './store.ts';
 
 /** Indexes over the model, computed once per model object. */
@@ -17,6 +17,8 @@ export interface Derived {
   /** Pages directly connected (either direction, any link kind). */
   neighbors: Map<string, Set<string>>;
   commitsOf: (page: Page) => Commit[];
+  /** Commits of the last 30 calendar days, today included. */
+  recentCommits: (page: Page) => number;
   /** Days since the page's last update: frontmatter `updated`, else last commit. */
   ageDays: (page: Page) => number | null;
   /** When the page entered the vault (epoch ms): first commit, else frontmatter `created`. */
@@ -89,6 +91,8 @@ export function derive(model: VaultModel): Derived {
   for (const [id, set] of inboundSets) inbound.set(id, set.size);
 
   const today = Date.now();
+  const firstDay = new Date(startOfLocalDay(today));
+  const monthAgo = firstDay.setDate(firstDay.getDate() - 29);
   const derived: Derived = {
     model,
     pageById,
@@ -99,6 +103,7 @@ export function derive(model: VaultModel): Derived {
     inbound,
     neighbors,
     commitsOf: (page) => page.git.commits.map((i) => model.commits[i]).filter((c): c is Commit => c !== undefined),
+    recentCommits: (page) => page.git.commits.filter((i) => Date.parse(model.commits[i]?.date ?? '') >= monthAgo).length,
     ageDays: (page) => calendarDaysSince(page.updated ?? page.git.last, today),
     bornAt: (page) => {
       const stamp = page.git.first ? Date.parse(page.git.first) : page.created ? Date.parse(`${page.created}T12:00:00Z`) : Number.NaN;

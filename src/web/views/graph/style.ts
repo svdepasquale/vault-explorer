@@ -1,6 +1,7 @@
-import { isOneSided, type Page, type Relation } from '../../../shared/model.ts';
+import { isOneSided, type Page, type RecallUsage, type Relation } from '../../../shared/model.ts';
 import type { Derived } from '../../app/derived.ts';
-import { freshnessBucket, type Palette } from '../../app/palette.ts';
+import type { Palette } from '../../app/palette.ts';
+import { isScale, levelOf } from '../../app/scales.ts';
 import { changedPages, commitsSince } from '../../app/seen.ts';
 import { hiddenOnGraph, type GraphSettings, type Highlight } from '../../app/store.ts';
 import type { EdgeAttrs, VaultGraph } from './build.ts';
@@ -10,11 +11,14 @@ import type { EdgeAttrs, VaultGraph } from './build.ts';
 /** Above this many changed pages their names cover each other: they are left to the pointer and the Labels setting. */
 const CHANGED_NAMES_MAX = 25;
 
-/** The pages lit by the store's highlight, as page id → rank. */
+/** The pages lit by the store's highlight, as page id → the ranks of its passages (none for the changed pages). */
 export type LitPages =
-  | { query: string; ranks: Record<string, number> }
+  | { query: string; ranks: Record<string, number[]> }
   /** `named`: few enough of them are drawn to write their names. */
-  | { since: string; ranks: Record<string, number>; named: boolean };
+  | { since: string; ranks: Record<string, number[]>; named: boolean };
+
+/** `#1, #2 `, before the name of a page that a query found. */
+export const rankPrefix = (ranks: number[] | undefined): string => (ranks?.length ? `${ranks.map((r) => `#${r}`).join(', ')} ` : '');
 
 /** The pages a highlight is about, now: those of a "since" are counted again when commits land. */
 export function litPages(highlight: Highlight | null, derived: Derived, visible: Set<string>): LitPages | null {
@@ -22,7 +26,7 @@ export function litPages(highlight: Highlight | null, derived: Derived, visible:
   const pages = changedPages(commitsSince(derived.model.commits, highlight.since), derived.pageById);
   return {
     since: highlight.since.date,
-    ranks: Object.fromEntries(pages.map((page) => [page.id, 1])),
+    ranks: Object.fromEntries(pages.map((page) => [page.id, []])),
     named: pages.filter((page) => visible.has(page.id)).length <= CHANGED_NAMES_MAX,
   };
 }
@@ -33,6 +37,8 @@ export interface StyleContext {
   selected: string | null;
   highlight: LitPages | null;
   palette: Palette;
+  /** What the automatic recall pointed to, for the color mode that shows it. */
+  usage: RecallUsage | null;
   hovered: string | null;
   /** The focus page (see focusOf) and the pages joined to it by a drawn edge. */
   near: Set<string>;
@@ -55,20 +61,19 @@ export function matchesEmphasis(page: Page, settings: GraphSettings): boolean {
 }
 
 export function baseColor(page: Page, ctx: StyleContext): string {
-  const { settings, palette, derived } = ctx;
-  if (settings.colorBy === 'freshness') {
-    const age = derived.ageDays(page);
-    return age === null ? palette.ink3 : (palette.freshness[freshnessBucket(age)] ?? palette.ink3);
-  }
-  if (settings.colorBy === 'emphasis') return matchesEmphasis(page, settings) ? palette.accent : palette.dim;
+  const { settings, palette, derived, usage } = ctx;
+  if (isScale(settings.colorBy)) return palette.levels[levelOf(settings.colorBy, page, derived, usage) ?? -1]?.dot ?? palette.ink3;
+  // Until a tag or a status is chosen there is nothing to tell apart: the kinds stay.
+  if (settings.colorBy === 'emphasis' && settings.emphasis.value) return matchesEmphasis(page, settings) ? palette.accent : palette.dim;
   return palette.kind[page.kind];
 }
 
 /** Which halves of an edge are drawn; under time travel the relations and the body links each count from their own date. */
 export function edgeVisibility(attrs: EdgeAttrs, settings: GraphSettings, time: number | null): { typed: boolean; body: boolean } {
   const existed = (since: number | null | undefined): boolean => time === null || since == null || since <= time;
+  // A predicate asked for shows its relations, also when the others are switched off.
   const typed =
-    settings.showRelations &&
+    (settings.showRelations || settings.predicate !== null) &&
     attrs.relations.length > 0 &&
     (settings.predicate
       ? attrs.predicates.includes(settings.predicate) && existed(attrs.predicateSince[settings.predicate])
@@ -101,6 +106,52 @@ export function edgeArrow(
   return drawn.some((r) => r.from === source) ? 'arrowBoth' : 'arrowBack';
 }
 
+/** Pages shown under the filters and the time cursor; `among` keeps to some pages (those of the map). */
+export function pagesShown(
+  derived: Derived,
+  settings: GraphSettings,
+  selected: string | null,
+  time: number | null,
+  among?: { has: (id: string) => boolean },
+): Set<string> {
+  const shown = new Set<string>();
+  for (const page of derived.model.pages) {
+    if (among && !among.has(page.id)) continue;
+    if (time !== null) {
+      const born = derived.bornAt(page);
+      if (born !== null && born > time) continue;
+    }
+    // The focused page itself passes the kind/archive filters (its neighbours do not).
+    if (hiddenOnGraph(page, settings) && !(settings.focusDepth > 0 && page.id === selected)) continue;
+    shown.add(page.id);
+  }
+  return shown;
+}
+
+/**
+ * The pages within `focusDepth` links of the selected one, with their distance, through pages and
+ * links that are shown; null without a focus.
+ */
+export function focusReach(
+  graph: VaultGraph,
+  shown: Set<string>,
+  settings: GraphSettings,
+  selected: string | null,
+  time: number | null,
+): Map<string, number> | null {
+  if (!selected || settings.focusDepth <= 0 || !shown.has(selected)) return null;
+  const reached = new Map([[selected, 0]]);
+  for (const [node, depth] of reached) {
+    if (depth === settings.focusDepth) break;
+    graph.forEachEdge(node, (_edge, attrs, source, target) => {
+      const v = edgeVisibility(attrs, settings, time);
+      const other = source === node ? target : source;
+      if ((v.typed || v.body) && shown.has(other) && !reached.has(other)) reached.set(other, depth + 1);
+    });
+  }
+  return reached;
+}
+
 /** Pages shown under the filters and the time cursor, narrowed to the focus neighbourhood when set. */
 export function computeVisible(
   graph: VaultGraph,
@@ -109,36 +160,9 @@ export function computeVisible(
   selected: string | null,
   time: number | null,
 ): Set<string> {
-  const visible = new Set<string>();
-  for (const page of derived.model.pages) {
-    if (time !== null) {
-      const born = derived.bornAt(page);
-      if (born !== null && born > time) continue;
-    }
-    // The focused page itself passes the kind/archive filters (its neighbours do not).
-    if (hiddenOnGraph(page, settings) && !(settings.focusDepth > 0 && page.id === selected)) continue;
-    visible.add(page.id);
-  }
-  if (!selected || settings.focusDepth <= 0 || !visible.has(selected)) return visible;
-  const reached = new Set<string>([selected]);
-  let frontier = [selected];
-  for (let depth = 0; depth < settings.focusDepth; depth++) {
-    const next: string[] = [];
-    for (const node of frontier) {
-      graph.forEachEdge(node, (_edge, attrs, source, target) => {
-        const v = edgeVisibility(attrs, settings, time);
-        if (!v.typed && !v.body) return;
-        const other = source === node ? target : source;
-        if (!reached.has(other) && visible.has(other)) {
-          reached.add(other);
-          next.push(other);
-        }
-      });
-    }
-    frontier = next;
-  }
-  for (const id of [...visible]) if (!reached.has(id)) visible.delete(id);
-  return visible;
+  const shown = pagesShown(derived, settings, selected, time);
+  const reached = focusReach(graph, shown, settings, selected, time);
+  return reached ? new Set(reached.keys()) : shown;
 }
 
 /**
@@ -200,10 +224,9 @@ export function nodeLook(page: Page, ctx: StyleContext): NodeLook {
   const look: NodeLook = { color: baseColor(page, ctx), forceLabel: false, dimmed: false, sizeBoost: 0, labelPrefix: '', z: 1 };
   const focus = focusOf(ctx);
   if (ctx.highlight) {
-    const rank = ctx.highlight.ranks[page.id];
-    if (rank !== undefined) {
-      const ranked = 'query' in ctx.highlight;
-      if (ranked) look.labelPrefix = `${rank}. `;
+    const ranks = ctx.highlight.ranks[page.id];
+    if (ranks !== undefined) {
+      look.labelPrefix = rankPrefix(ranks);
       look.forceLabel = 'query' in ctx.highlight || ctx.highlight.named;
       look.sizeBoost = 3;
       look.z = 3;

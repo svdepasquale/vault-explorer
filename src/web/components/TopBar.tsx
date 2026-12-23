@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { formatDate } from '../app/format.ts';
 import { useStore, VIEWS, type ThemePreference } from '../app/store.ts';
 import { QuickOpen } from './QuickOpen.tsx';
@@ -21,6 +21,19 @@ function useSince(iso: string | null): string {
   return formatDate(iso);
 }
 
+const NARROW = '(max-width: 1100px)';
+
+/** Whether the window is too narrow for the whole bar. */
+const useCompact = (): boolean =>
+  useSyncExternalStore(
+    (changed) => {
+      const query = window.matchMedia(NARROW);
+      query.addEventListener('change', changed);
+      return () => query.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(NARROW).matches,
+  );
+
 export function TopBar() {
   const status = useStore((s) => s.status);
   const model = useStore((s) => s.model);
@@ -31,6 +44,7 @@ export function TopBar() {
   const setTheme = useStore((s) => s.setTheme);
   const setPickerOpen = useStore((s) => s.setPickerOpen);
   const since = useSince(model?.generatedAt ?? null);
+  const compact = useCompact();
   const errorCount = model?.health.filter((h) => h.severity === 'error').length ?? 0;
   const warningCount = model?.health.filter((h) => h.severity === 'warning').length ?? 0;
 
@@ -54,8 +68,8 @@ export function TopBar() {
             <span className={`live-dot${!connected ? ' stopped' : status?.building ? ' building' : ''}`} aria-hidden="true" />
             {connected ? (
               <>
-                {model.vault.head ? `${model.vault.branch ?? 'HEAD'}@${model.vault.head} · ` : ''}
-                {since}
+                {model.vault.head ? `${model.vault.branch ?? 'HEAD'}@${model.vault.head}` : ''}
+                {!compact && `${model.vault.head ? ' · ' : ''}${since}`}
               </>
             ) : (
               <span className="vault-switch-stopped">server stopped</span>
@@ -92,7 +106,7 @@ export function TopBar() {
       </nav>
 
       <div className="topbar-right">
-        <QuickOpen />
+        <QuickOpen compact={compact} />
         <button
           type="button"
           className="btn btn-ghost"

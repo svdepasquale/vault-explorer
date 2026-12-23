@@ -1,14 +1,11 @@
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Commit, CommitChange, Page } from '../../src/shared/model.ts';
 import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
 import { changedPages, commitsSince, loadSeen, saveSeen } from '../../src/web/app/seen.ts';
-import { DEFAULT_GRAPH, type GraphSettings, hiddenOnGraph } from '../../src/web/app/store.ts';
+import { DEFAULT_GRAPH, type GraphSettings } from '../../src/web/app/store.ts';
 import { buildGraph } from '../../src/web/views/graph/build.ts';
 import { computeVisible, edgeColor, type LitPages, litPages, nodeLook, withHover } from '../../src/web/views/graph/style.ts';
-import { SinceVisit } from '../../src/web/views/timeline/SinceVisit.tsx';
 import { link, webModel, webPage } from './model.ts';
 
 const commit = (day: number, changes: CommitChange[] = []): Commit => ({
@@ -90,7 +87,11 @@ describe('changed pages on the graph', () => {
 
   function looks(highlight: LitPages) {
     const visible = computeVisible(graph, derived, DEFAULT_GRAPH, null, null);
-    const ctx = withHover(graph, { derived, settings: DEFAULT_GRAPH, selected: null, highlight, palette, time: null, visible }, null);
+    const ctx = withHover(
+      graph,
+      { derived, settings: DEFAULT_GRAPH, selected: null, highlight, palette, usage: null, time: null, visible },
+      null,
+    );
     const page = (id: string) => nodeLook(derived.pageById.get(`entities/${id}`) as Page, ctx);
     const edge = (a: string, b: string) =>
       edgeColor(graph.getEdgeAttributes(`entities/${a}`, `entities/${b}`), false, `entities/${a}`, `entities/${b}`, ctx).dimmed;
@@ -98,12 +99,11 @@ describe('changed pages on the graph', () => {
   }
 
   it('lights them up like recall hits, without a rank before the name', () => {
-    const ranks = { 'entities/a': 1, 'entities/b': 1 };
-    const changed = looks({ since: '2026-03-01T10:00:00Z', ranks, named: true });
+    const changed = looks({ since: '2026-03-01T10:00:00Z', ranks: { 'entities/a': [], 'entities/b': [] }, named: true });
     expect(changed.page('a')).toMatchObject({ color: palette.kind.entity, dimmed: false, labelPrefix: '' });
     expect(changed.page('c')).toMatchObject({ color: palette.dim, dimmed: true });
     expect([changed.edge('a', 'b'), changed.edge('b', 'c')]).toEqual([false, true]);
-    expect(looks({ query: 'q', ranks }).page('a').labelPrefix).toBe('1. ');
+    expect(looks({ query: 'q', ranks: { 'entities/a': [1, 2] } }).page('a').labelPrefix).toBe('#1, #2 ');
   });
 
   it('writes their names only while there are few enough to read', () => {
@@ -118,6 +118,7 @@ describe('changed pages on the graph', () => {
         selected: null,
         highlight,
         palette,
+        usage: null,
         time: null,
         visible,
         hovered: null,
@@ -131,7 +132,7 @@ describe('changed pages on the graph', () => {
       return litPages({ since: { hash: 'c1', date: '2026-03-01T10:00:00+01:00' } }, now, visible);
     };
     expect([named(changed(ids.slice(0, 25))), named(changed(ids))]).toEqual([true, false]);
-    expect(named({ query: 'q', ranks: Object.fromEntries(ids.map((id) => [id, 1])) })).toBe(true);
+    expect(named({ query: 'q', ranks: Object.fromEntries(ids.map((id, i) => [id, [i + 1]])) })).toBe(true);
     // A page that is not drawn has no name to write.
     expect(named(changed([...ids.slice(0, 25), 'meta/aside']))).toBe(true);
   });
@@ -140,40 +141,7 @@ describe('changed pages on the graph', () => {
     const since = { hash: 'c1', date: '2026-03-01T10:00:00+01:00' };
     const commits = [commit(1, [{ status: 'M', id: 'entities/a' }]), commit(2, [{ status: 'M', id: 'entities/b' }])];
     const lit = (list: Commit[]) => litPages({ since }, derive({ ...model, commits: list }), new Set())?.ranks;
-    expect(lit(commits)).toEqual({ 'entities/b': 1 });
-    expect(lit([...commits, commit(3, [{ status: 'M', id: 'entities/c' }])])).toEqual({ 'entities/b': 1, 'entities/c': 1 });
-  });
-});
-
-describe('the button that shows them', () => {
-  const derived = derive(webModel({ pages: [webPage('entities/a'), webPage('hot', { type: 'meta', kind: 'nav' })], commits: history }));
-
-  /** The "Show on graph" button when one commit after the mark changed these pages. */
-  function button(...ids: string[]): string {
-    const fresh = [
-      commit(
-        2,
-        ids.map((id) => ({ status: 'M', id })),
-      ),
-    ];
-    const seen = { hash: 'c1', date: '2026-03-01T10:00:00+01:00' };
-    const html = renderToStaticMarkup(createElement(SinceVisit, { derived, seen, fresh, only: false, onOnly: () => {}, onMark: () => {} }));
-    return html.match(/<button[^>]*>Show on graph/)?.[0] ?? '';
-  }
-
-  it('counts only the pages the graph draws: navigation pages start hidden there', () => {
-    expect(button('entities/a', 'hot')).toContain('the 1 page created or changed');
-    expect(button('entities/a', 'hot')).not.toContain('disabled');
-  });
-
-  it('is off when none of them would light up', () => {
-    expect(button('hot')).toContain('disabled=""');
-    expect(button('hot')).toContain('No page changed since');
-  });
-
-  it('leaves out archived pages too, while the graph hides them', () => {
-    const archived = webPage('entities/old', { indexed: false });
-    expect(hiddenOnGraph(archived, DEFAULT_GRAPH)).toBe(false);
-    expect(hiddenOnGraph(archived, { ...DEFAULT_GRAPH, showArchived: false })).toBe(true);
+    expect(lit(commits)).toEqual({ 'entities/b': [] });
+    expect(lit([...commits, commit(3, [{ status: 'M', id: 'entities/c' }])])).toEqual({ 'entities/b': [], 'entities/c': [] });
   });
 });

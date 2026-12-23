@@ -92,56 +92,6 @@ export function readStrategy(raw: string | null, candidates: readonly RecallCand
   };
 }
 
-export interface Domain {
-  min: number;
-  max: number;
-}
-
-export const UNIT_DOMAIN: Domain = { min: 0, max: 1 };
-
-/**
- * z-scores: the baseline is 0, an average candidate. The positive end stays at
- * +3 (or the next integer above the best hit) so lengths compare across
- * queries; a negative side appears only when a hit is below average.
- */
-export function scoreDomain(mode: ScoreMode, candidates: readonly RecallCandidate[]): Domain {
-  if (mode !== 'fused') return UNIT_DOMAIN;
-  const scores = candidates.flatMap((c) => (c.score === null ? [] : [c.score]));
-  return { min: Math.floor(Math.min(0, ...scores)), max: Math.max(3, Math.ceil(Math.max(0, ...scores))) };
-}
-
-export function describeDomain(domain: Domain, mode: ScoreMode): string {
-  if (mode !== 'fused') return `Bars run from ${domain.min} to ${domain.max}.`;
-  const end = `+${domain.max}`;
-  return domain.min < 0
-    ? `Bars run from ${formatScore(domain.min, mode).replace('.00', '')} to ${end}; the hairline marks 0, an average candidate.`
-    : `Bars run from 0, an average candidate, to ${end}.`;
-}
-
-/** BM25 depends on the query's terms: bars are relative to the best match in the list. */
-export function bm25Domain(candidates: readonly RecallCandidate[]): Domain {
-  const max = Math.max(0, ...candidates.map((c) => c.bm25 ?? 0));
-  return { min: 0, max: max > 0 ? max : 1 };
-}
-
-export interface BarGeometry {
-  /** Position of the zero baseline, percent of the track. */
-  zero: number;
-  start: number;
-  width: number;
-  negative: boolean;
-  /** The value lies outside the domain; the bar is drawn to the edge. */
-  clipped: boolean;
-}
-
-export function barGeometry(value: number, domain: Domain): BarGeometry {
-  const span = domain.max - domain.min || 1;
-  const clamped = Math.min(domain.max, Math.max(domain.min, value));
-  const zero = ((0 - domain.min) / span) * 100;
-  const end = ((clamped - domain.min) / span) * 100;
-  return { zero, start: Math.min(zero, end), width: Math.abs(end - zero), negative: clamped < 0, clipped: clamped !== value };
-}
-
 const MINUS = '−';
 
 export function formatScore(value: number, mode: ScoreMode): string {
@@ -155,22 +105,56 @@ export function formatBm25(value: number): string {
   return value.toFixed(2);
 }
 
-export const SNIPPET_CHARS = 240;
+const HEADING = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
+const DELIMITER = /^\s*\|?[\s:|-]*-[\s:|-]*$/;
 
-export function cleanSnippet(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+/** Table rows that lost their header would render as a run of pipes: one list line each instead. */
+function looseRows(lines: string[]): string[] {
+  let end = 0;
+  while (lines[end]?.trimEnd().endsWith('|')) end++;
+  if (end === 0 || DELIMITER.test(lines[1] ?? '')) return lines;
+  const rows = lines.slice(0, end).flatMap((line) => {
+    if (DELIMITER.test(line)) return [];
+    // A pipe escaped for the table is part of its cell.
+    const cells = line.split(/(?<!\\)\|/).map((cell) => cell.trim());
+    return [`- ${cells.filter(Boolean).join(' · ')}`];
+  });
+  const rest = lines.slice(end);
+  // Without a blank line the text after would run on as part of the last item.
+  return rest[0]?.trim() ? [...rows, '', ...rest] : [...rows, ...rest];
 }
 
-/** First ~240 characters cut at a word boundary, or null when the text is short enough to show whole. */
-export function clipSnippet(text: string, limit = SNIPPET_CHARS): string | null {
-  if (text.length <= limit + 40) return null;
-  const head = text.slice(0, limit);
-  const space = head.lastIndexOf(' ');
-  return `${(space > limit * 0.6 ? head.slice(0, space) : head).replace(/[\s,.;:–—-]+$/, '')}…`;
+/** A chunk can start inside a code block: without its opening fence, all that follows the closing one would read as code. */
+function openFence(lines: string[]): string[] {
+  const fences = lines.flatMap((line, i) => (/^ {0,3}```/.test(line) ? [i] : []));
+  const first = fences[0];
+  if (first === undefined || fences.length % 2 === 0) return lines;
+  // A closing fence is bare and follows the code directly; an opening one usually follows a blank line.
+  const closes = lines[first]?.trim() === '```' && Boolean(lines[first - 1]?.trim());
+  return closes ? ['```', ...lines] : lines;
 }
 
-/** Page id → chunk ranks (1-based) in the list, to mark pages hit by several chunks. */
-export function ranksByPage(candidates: readonly RecallCandidate[]): Map<string, number[]> {
+/**
+ * The Markdown to show for a chunk. A chunk opens with the end of the one before it, so it starts
+ * under the heading of its section when it holds that heading; headings left at the top repeat
+ * what the result already says.
+ */
+export function excerptOf(chunk: string, section: string | null): string {
+  let lines = chunk.replace(/…\[truncated\]$/, '…').split('\n');
+  const at = section === null ? -1 : lines.findLastIndex((line) => HEADING.exec(line)?.[1] === section);
+  const cut = at >= 0 && lines.slice(at + 1).some((line) => line.trim() && !HEADING.test(line));
+  if (cut) lines = lines.slice(at + 1);
+  const start = lines.findIndex((line) => line.trim() && !HEADING.test(line));
+  if (start < 0) return lines.join('\n').trim();
+  const body = openFence(looseRows(lines.slice(start)))
+    .join('\n')
+    .trim();
+  // A small letter at the very start: the chunk begins in the middle of a sentence.
+  return !cut && /^[a-z,;:)\]]/.test(body) ? `… ${body}` : body;
+}
+
+/** Page id → chunk ranks (1-based) in the list. */
+function ranksByPage(candidates: readonly RecallCandidate[]): Map<string, number[]> {
   const map = new Map<string, number[]>();
   candidates.forEach((c, i) => {
     if (!c.pageId) return;
@@ -181,15 +165,9 @@ export function ranksByPage(candidates: readonly RecallCandidate[]): Map<string,
   return map;
 }
 
-/** Recall-lens ranks for the graph: pages in order of their first chunk, unknown pages skipped. */
-export function graphRanks(candidates: readonly RecallCandidate[], pageById: ReadonlyMap<string, Page>): Record<string, number> {
-  const ranks: Record<string, number> = {};
-  let rank = 0;
-  for (const c of candidates) {
-    if (!c.pageId || !pageById.has(c.pageId) || ranks[c.pageId] !== undefined) continue;
-    ranks[c.pageId] = ++rank;
-  }
-  return ranks;
+/** What the graph is handed: the ranks as listed, a page with two passages keeping both; pages the vault does not have are left out. */
+export function graphRanks(candidates: readonly RecallCandidate[], pageById: ReadonlyMap<string, Page>): Record<string, number[]> {
+  return Object.fromEntries([...ranksByPage(candidates)].filter(([id]) => pageById.has(id)));
 }
 
 export interface ErrorCopy {

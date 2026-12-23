@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { PagePanel } from '../components/PagePanel.tsx';
 import { TopBar } from '../components/TopBar.tsx';
 import { VaultPicker } from '../components/VaultPicker.tsx';
@@ -7,6 +7,9 @@ import { subscribeModelVersions } from './api.ts';
 import { hashUpdate, parseHash } from './route.ts';
 import { useStore } from './store.ts';
 import { useThemeAttribute } from './theme.ts';
+
+// It comes with the map's geometry, which the other views do without.
+const RegionPanel = lazy(() => import('../views/graph/RegionPanel.tsx'));
 
 /** Keep view + selected page in the URL hash, so back/forward and reloads work. */
 function useHashRoute(): void {
@@ -64,6 +67,8 @@ export function App() {
   const view = useStore((s) => s.view);
   const selected = useStore((s) => s.selected);
   const pickerOpen = useStore((s) => s.pickerOpen);
+  const place = useStore((s) => s.region);
+  const mapped = useStore((s) => s.view === 'graph' && s.graph.dimension === 'map');
   const loadError = useStore((s) => s.loadError);
 
   useEffect(() => {
@@ -71,13 +76,15 @@ export function App() {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const state = useStore.getState();
       if (state.pickerOpen) state.setPickerOpen(false);
-      else if (state.selected) state.select(null);
+      else if (state.view === 'graph' && state.widen()) return;
+      else state.closePanel();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const View = VIEW_COMPONENTS[view];
+  const region = selected === null && mapped ? place : null;
   const noVault = status !== null && !status.vault;
 
   return (
@@ -96,13 +103,18 @@ export function App() {
         )}
         {noVault && <VaultPicker inline />}
         {model && (
-          <div className={`app-content${selected ? ' with-panel' : ''}`}>
+          <div className={`app-content${selected || region ? ' with-panel' : ''}`}>
             <section className="app-view" aria-label={view}>
               <Suspense fallback={<div className="app-empty">Loading view…</div>}>
                 <View />
               </Suspense>
             </section>
             {selected && <PagePanel id={selected} />}
+            {region && (
+              <Suspense fallback={<aside className="panel" />}>
+                <RegionPanel place={region} />
+              </Suspense>
+            )}
           </div>
         )}
       </main>

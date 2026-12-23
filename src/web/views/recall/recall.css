@@ -1,25 +1,7 @@
-/*
- * Recall view. Colors are the app tokens; the two bar colors come from the
- * validated palette (palette.ts) as --recall-rank-bar (accent: the score that
- * ordered the list) and --recall-context-bar (muted ink: the other score).
- * Both clear 3:1 on the surface in light and dark.
- */
+/* Recall view: a narrower column than the other views, for text that is read. */
 
-.recall-view {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
-  background: var(--plane);
-}
-
-.recall-page {
-  container-type: inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 26px 24px 40px;
+.view-page.recall-page {
+  max-width: 952px;
 }
 
 .recall-sr {
@@ -32,25 +14,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-.recall-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-
-.recall-h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.recall-lede {
-  margin: 0;
-  color: var(--ink-2);
 }
 
 /* ── query bar ─────────────────────────────────────────────────────────── */
@@ -89,10 +52,10 @@
 .recall-top-label,
 .recall-history-label {
   font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .recall-top .segmented button {
@@ -108,15 +71,8 @@
   font-weight: 600;
 }
 
-.recall-form-hint {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-
 .recall-history {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding-top: 10px;
@@ -125,6 +81,19 @@
 
 .recall-history-label {
   margin-right: 2px;
+}
+
+.recall-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  /* Room for the focus ring around the one line that shows. */
+  height: 28px;
+  margin: -3px;
+  padding: 3px;
+  overflow: hidden;
 }
 
 .recall-chip {
@@ -141,17 +110,18 @@
   cursor: pointer;
 }
 
-.recall-chip:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  color: var(--ink);
-}
-
 .recall-chip:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
+.recall-chip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
 .recall-history-clear {
+  flex: none;
   margin-left: 4px;
   font-size: 12px;
 }
@@ -182,21 +152,6 @@
 
 /* ── states ────────────────────────────────────────────────────────────── */
 
-.recall-intro {
-  max-width: 700px;
-  padding: 10px 2px 2px;
-  color: var(--ink-2);
-}
-
-.recall-intro p {
-  margin: 0 0 6px;
-}
-
-.recall-intro .recall-intro-title {
-  color: var(--ink);
-  font-weight: 600;
-}
-
 .recall-running {
   display: flex;
   flex-wrap: wrap;
@@ -207,7 +162,7 @@
 }
 
 .recall-running-time {
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -230,8 +185,7 @@
 
 .recall-error-icon,
 .recall-callout-icon,
-.recall-badge-icon,
-.recall-mark-icon {
+.recall-warning-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -309,17 +263,12 @@
 }
 
 .recall-error-code {
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* ── results ───────────────────────────────────────────────────────────── */
 
-.recall-results {
-  overflow: hidden;
-  transition: opacity 0.15s ease;
-}
-
-.recall-results.is-stale {
+.recall-stale {
   opacity: 0.45;
 }
 
@@ -327,82 +276,21 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
+  gap: 4px 12px;
 }
 
-.recall-results-title {
-  display: flex;
-  flex: 1 1 260px;
-  flex-direction: column;
-  min-width: 0;
+.recall-map {
+  margin-left: auto;
 }
 
-.recall-results-query {
-  overflow: hidden;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recall-results-count {
-  color: var(--ink-3);
-  font-size: 12px;
-}
-
-.recall-results-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-.recall-results-note {
+.recall-note,
+.recall-empty {
   margin: 0;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--grid);
-  background: var(--wash);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
-.recall-results-empty {
-  margin: 0;
-  padding: 18px 14px;
-  color: var(--ink-2);
-}
-
-.recall-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: default;
-}
-
-.recall-badge.is-degraded {
-  padding-left: 5px;
-  color: var(--ink);
-}
-
-.recall-badge-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--status-good);
-}
-
-.recall-badge-icon,
-.recall-mark-icon {
+.recall-warning-icon {
   width: 15px;
   height: 15px;
   background: var(--status-warning);
@@ -410,78 +298,23 @@
   font-size: 10px;
 }
 
-.recall-elapsed {
-  color: var(--ink-2);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: default;
-  text-decoration: underline dotted var(--ink-3);
-  text-underline-offset: 3px;
-}
-
-.recall-badge:hover,
-.recall-elapsed:hover {
-  color: var(--ink);
-}
-
-/* Column heads and rows share one grid so the score bars line up into columns. */
-.recall-colhead,
-.recall-row {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 150px 150px;
-  column-gap: 16px;
-  padding-right: 16px;
-  padding-left: 12px;
-}
-
-.recall-colhead.is-single,
-.recall-list.is-single .recall-row {
-  grid-template-columns: 26px minmax(0, 1fr) 150px;
-}
-
-.recall-colhead {
-  align-items: end;
-  padding-top: 9px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--grid);
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.recall-colhead-rank {
-  text-align: right;
-}
-
-.recall-colhead-score {
-  justify-self: start;
-  border-radius: 4px;
-  cursor: help;
-}
-
-.recall-colhead-score:hover {
-  color: var(--ink-2);
-}
-
-.recall-colhead-term {
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
+.recall-note .recall-warning-icon {
+  margin-right: 6px;
+  vertical-align: -2px;
 }
 
 .recall-list {
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow: hidden;
 }
 
 .recall-row {
-  align-items: center;
-  row-gap: 6px;
-  padding-top: 11px;
-  padding-bottom: 12px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 16px 16px 12px 12px;
   border-top: 1px solid var(--grid);
 }
 
@@ -498,8 +331,8 @@
 .recall-cut {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 3px 16px 3px 12px;
+  gap: 8px;
+  padding: 4px 16px 4px 12px;
   border-top: 1px solid var(--grid);
   background: var(--wash);
   color: var(--ink-2);
@@ -515,259 +348,176 @@
 }
 
 .recall-rank {
-  grid-row: span 2;
-  align-self: start;
-  padding-top: 1px;
-  color: var(--ink-3);
+  color: var(--ink-2);
+  font-size: 16px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  line-height: 22px;
   text-align: right;
 }
 
-.recall-page-cell {
+.recall-body {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
 }
 
-.recall-page-cell .page-link {
-  flex: none;
-  max-width: 50%;
+.recall-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.recall-row-head .page-link {
   margin-left: -4px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.recall-page-title {
-  flex: 0 1 auto;
+.recall-section.markdown {
   min-width: 0;
-  overflow: hidden;
   color: var(--ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recall-chunk {
-  flex: none;
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .recall-path {
   min-width: 0;
-  overflow: hidden;
   color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.recall-mark {
+.recall-missing {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: 4px;
-  padding: 0 7px;
-  border-radius: 9px;
-  background: var(--wash-strong);
   color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: default;
-}
-
-.recall-mark.is-warning {
-  padding-left: 2px;
-}
-
-.recall-snippet {
-  grid-column: 2 / -1;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.recall-more {
   font-size: 12px;
-  white-space: nowrap;
 }
 
-/* ── score cells ───────────────────────────────────────────────────────── */
-
-.recall-score {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 46px;
-  align-items: center;
-  column-gap: 8px;
-  margin: -4px -6px;
-  padding: 4px 6px;
-  border-radius: var(--radius-sm);
-  cursor: default;
-}
-
-.recall-score:hover,
-.recall-score:focus-visible {
-  background: var(--wash-strong);
-}
-
-/* Column heads name the scores in the wide layout; screen readers always get the label. */
-.recall-score-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+/* Four lines of 20 px; what goes on fades in the last one, still readable. */
+.recall-excerpt.markdown {
+  max-height: 80px;
   overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  line-height: 20px;
 }
 
-.recall-track {
-  position: relative;
-  height: 8px;
+.recall-excerpt.markdown.is-clipped {
+  mask-image: linear-gradient(to bottom, #000 64px, rgb(0 0 0 / 0.3) 80px);
 }
 
-/* Zero baseline: a recessive hairline that lines up down the column. */
-.recall-track::before {
-  content: '';
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  left: var(--recall-zero);
-  width: 1px;
-  background: var(--baseline);
+/* Every block keeps to the line grid, so that four lines are four lines. */
+.recall-excerpt.markdown :is(h1, h2, h3, h4, h5, h6, p, ul, ol, pre, table, blockquote, hr) {
+  margin: 0;
 }
 
-.recall-bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: 0 4px 4px 0;
-  background: var(--recall-context-bar);
-}
-
-.recall-bar.is-negative {
-  border-radius: 4px 0 0 4px;
-}
-
-.is-ranking .recall-bar {
-  background: var(--recall-rank-bar);
-}
-
-/* Context score: thinner, so the score that ordered the list carries the weight. */
-.is-context .recall-bar {
-  top: 2px;
-  bottom: 2px;
-}
-
-/* Beyond the domain: a surface-colored break near the data end. */
-.recall-bar.is-clipped::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 7px;
-  bottom: 0;
-  width: 2px;
-  background: var(--surface);
-}
-
-.recall-bar.is-negative.is-clipped::after {
-  right: auto;
-  left: 7px;
-}
-
-.recall-score-value {
-  color: var(--ink-2);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.is-ranking .recall-score-value {
-  color: var(--ink);
+.recall-excerpt.markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
 }
 
-/* ── tooltip (portalled to body) ───────────────────────────────────────── */
+.recall-excerpt.markdown pre {
+  padding: 0 8px;
+  border: 0;
+  white-space: pre-wrap;
+}
 
-.recall-tip {
-  position: fixed;
-  z-index: 60;
-  max-width: 320px;
-  padding: 8px 10px;
-  pointer-events: none;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow);
-  color: var(--ink-2);
+.recall-excerpt.markdown code {
+  padding: 0 3px;
   font-size: 12.5px;
-  line-height: 1.45;
 }
 
-.recall-tip p {
-  margin: 4px 0 0;
+.recall-excerpt.markdown :is(th, td) {
+  padding: 0 8px;
 }
 
-.recall-tip-head {
+.recall-excerpt.markdown blockquote {
+  padding: 0 12px;
+}
+
+.recall-excerpt.markdown blockquote.callout::before {
+  margin: 0;
+}
+
+.recall-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.recall-scores-toggle {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recall-scores-toggle::before {
+  content: '›';
+  display: inline-block;
+  width: 10px;
+}
+
+.recall-scores-toggle[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+.recall-scores-toggle:hover {
+  color: var(--ink);
+}
+
+.recall-scores {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-}
-
-.recall-tip-value {
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 650;
+  gap: 4px 24px;
+  margin: 0;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.recall-tip-label {
-  color: var(--ink);
-  font-weight: 600;
+.recall-scores div {
+  display: flex;
+  gap: 8px;
 }
 
-.recall-tip-value + .recall-tip-label {
+.recall-scores dt {
   color: var(--ink-2);
-  font-weight: 500;
 }
 
-.recall-tip .recall-tip-raw {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-/* ── footnote ──────────────────────────────────────────────────────────── */
-
-.recall-foot {
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--grid);
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.recall-foot p {
-  max-width: 780px;
+.recall-scores dd {
   margin: 0;
 }
 
-.recall-foot strong {
-  color: var(--ink);
-  font-weight: 600;
+.recall-chunk {
+  font-family: var(--font-mono);
+}
+
+.recall-how {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.recall-how > * {
+  margin: 0;
 }
 
 /* ── narrow: the page panel is open or the window is small ─────────────── */
 
-@container (max-width: 640px) {
+@container view (max-width: 640px) {
   .recall-form-row {
     flex-wrap: wrap;
   }
@@ -778,45 +528,5 @@
 
   .recall-run {
     margin-left: auto;
-  }
-
-  .recall-colhead {
-    display: none;
-  }
-
-  .recall-row,
-  .recall-list.is-single .recall-row {
-    grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 14px;
-  }
-
-  .recall-rank {
-    grid-row: span 3;
-  }
-
-  .recall-page-cell {
-    grid-column: 2 / -1;
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-
-  .recall-page-title {
-    flex-basis: 100%;
-    order: 5;
-  }
-
-  .recall-score {
-    grid-template-columns: auto minmax(0, 1fr) 46px;
-  }
-
-  .recall-score-label {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
-    color: var(--ink-3);
-    font-size: 11px;
-    font-weight: 600;
   }
 }

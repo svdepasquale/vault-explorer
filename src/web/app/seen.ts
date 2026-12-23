@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { create } from 'zustand';
 import type { Commit, Page } from '../../shared/model.ts';
+import { useStore } from './store.ts';
 
 // "Since your last visit": the newest commit the user has marked as seen, one per vault, in
 // localStorage. Set by a button and never on load, or a look at the page would clear the list.
@@ -30,15 +32,21 @@ export function saveSeen(root: string, mark: SeenMark): void {
   }
 }
 
+/** The marks moved in this session, by vault root: every view that shows one follows it. */
+const useMoved = create<Record<string, SeenMark>>(() => ({}));
+
 /** The mark of a vault, and how to move it. */
 export function useSeen(root: string): [SeenMark | null, (mark: SeenMark) => void] {
   const stored = useMemo(() => loadSeen(root), [root]);
-  const [moved, setMoved] = useState<{ root: string; mark: SeenMark } | null>(null);
+  const moved = useMoved((s) => s[root]);
   const move = (mark: SeenMark): void => {
     saveSeen(root, mark);
-    setMoved({ root, mark });
+    // The pages lit since the old mark are not the new ones any more.
+    const { highlight, setHighlight } = useStore.getState();
+    if (highlight && 'since' in highlight) setHighlight(null);
+    useMoved.setState({ [root]: mark });
   };
-  return [moved?.root === root ? moved.mark : stored, move];
+  return [moved ?? stored, move];
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   SpriteMaterial,
   type Texture,
   Vector2,
+  Vector3,
 } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -24,6 +25,7 @@ import type { Palette } from '../../app/palette.ts';
 import { type GraphSettings, useStore } from '../../app/store.ts';
 import { type EdgeAttrs, hash01, type Positions, type VaultGraph } from './build.ts';
 import { GraphTooltip, type TooltipState } from './GraphTooltip.tsx';
+import { type Box, FONTS, type Label, measureText, placeLabels } from './labels.ts';
 import { edgeArrow, edgeColor, edgeVisibility, focusOf, nodeLook, type StyleContext, withHover } from './style.ts';
 
 interface Node3D {
@@ -58,6 +60,10 @@ interface Star {
   group: Group;
   glow: Sprite;
   label: CSS2DObject;
+  text: string;
+  strong: boolean;
+  /** From the star to its name, which clears the glow. */
+  lift: number;
 }
 
 /**
@@ -66,23 +72,28 @@ interface Star {
  */
 const GALAXY = {
   /** Star core brightness, as a multiple of the palette color (linear). */
-  light: 3,
+  light: 1.7,
   /** Stars outside the focus or the lens: a faint gray. */
   dimmed: { light: 1, opacity: 0.35 },
   /**
    * Glow sprite diameter per radius of the classic sphere, in viewport heights: sizeAttenuation
    * is off, so stars keep their size on screen and zooming in spreads them apart instead.
    */
-  glow: 0.0095,
+  glow: 0.008,
   /** Camera distance when flying to a page (classic: 110): the neighbourhood stays in view. */
   fly: 220,
-  bloom: { strength: 0.8, radius: 0.2, threshold: 0.2 },
+  bloom: { strength: 0.35, radius: 0.16, threshold: 0.35 },
   /** OrbitControls.autoRotateSpeed (2 = one turn in 30 s). */
   spin: 0.35,
   stars: 1600,
   starRadius: 2400,
   /** Filament opacity (additive): body links, typed relations, edges of the focus or lens, edges outside it. */
-  opacity: { body: 0.16, typed: 0.35, lit: 0.45, dimmed: 0.03 },
+  opacity: { body: 0.1, typed: 0.25, lit: 0.42, dimmed: 0.03 },
+  /**
+   * Names: how many neighbours of the selected star get one, the distance between two names and
+   * to the edge of the view, their height, and how often (ms) they are placed as the stars turn.
+   */
+  names: { neighbors: 8, gap: 6, margin: 12, height: 16, every: 120 },
 };
 
 const endpoint = (end: string | Node3D): string => (typeof end === 'string' ? end : end.id);
@@ -160,13 +171,13 @@ function makeStar(texture: Texture): Star {
   const element = document.createElement('div');
   element.className = 'graph-label-3d';
   const label = new CSS2DObject(element);
-  // Anchored by its bottom edge on the star; the padding (set per star) lifts it above the core.
-  label.center.set(0.5, 1);
+  // Shown, over the star or under it, only where placeNames finds room.
+  label.visible = false;
   // Labels are decoration: never a hover, click or drag target (hidden ones included).
   label.raycast = () => {};
   const group = new Group();
   group.add(glow, label);
-  return { group, glow, label };
+  return { group, glow, label, text: '', strong: false, lift: 0 };
 }
 
 /** Bloom, the dark background, the starfield and the rotation speed; returns the teardown. */
@@ -218,11 +229,13 @@ export interface Graph3DProps {
   graph: VaultGraph;
   ctx: Omit<StyleContext, 'hovered' | 'near'>;
   positions: Positions;
+  /** The cards over the graph: no name of the galaxy runs under them. */
+  cards: Box[];
   onReady: (api: { fit: () => void } | null) => void;
 }
 
 /** 3D force graph (three.js). Shares filters, colors, focus, recall lens and time travel with the 2D map. */
-export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3DProps) {
+export default function Graph3D({ look, graph, ctx, positions, cards, onReady }: Graph3DProps) {
   const select = useStore((s) => s.select);
   const containerRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<Instance | null>(null);
@@ -240,6 +253,13 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
   const rendered = withHover(graph, ctx, hovered);
   const styleRef = useRef<StyleContext>(rendered);
   styleRef.current = rendered;
+  // For the names, which the view places on its own time: the graph of now, not of when it was mounted.
+  const graphRef = useRef(graph);
+  graphRef.current = graph;
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  /** The neighbours in the order their names are placed, for the page and the moment they were ranked at. */
+  const rankedRef = useRef<{ focus: string; near: Set<string>; ids: string[] } | null>(null);
   const galaxy = look === 'galaxy';
 
   // A node's current look and label, shared by both renderings.
@@ -274,7 +294,7 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
 
   const styleStar = (star: Star, n: Node3D): void => {
     const { palette } = styleRef.current;
-    const { look, text, strong, showLabel, radius } = lookOf(n);
+    const { look, text, strong, radius } = lookOf(n);
     const material = star.glow.material;
     if (look && !look.dimmed) {
       material.color.set(look.color).multiplyScalar(GALAXY.light);
@@ -284,10 +304,87 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
       material.opacity = GALAXY.dimmed.opacity;
     }
     star.glow.scale.setScalar(radius * GALAXY.glow);
-    star.label.visible = showLabel;
-    if (star.label.element.textContent !== text) star.label.element.textContent = text;
+    if (star.text !== text) star.label.element.textContent = text;
     star.label.element.classList.toggle('strong', strong);
-    star.label.element.style.paddingBottom = `${Math.round(3 + radius * 1.4)}px`;
+    Object.assign(star, { text, strong, lift: Math.round(3 + radius * 1.4) });
+  };
+
+  // Galaxy only: which stars get their name, and on which side. The selected one always, then the
+  // one under the pointer, the lit and the new ones, the closest neighbours, and with Labels on
+  // Always the hubs; each where it covers no other name and no card. In flight, the selected one.
+  const placeNames = (): void => {
+    const fg = fgRef.current;
+    const el = containerRef.current;
+    if (!fg || !el || !galaxy) return;
+    const style = styleRef.current;
+    const { selected, hovered, near, highlight } = style;
+    const { neighbors, gap, margin, height } = GALAXY.names;
+    const [width, tall] = [el.clientWidth, el.clientHeight];
+    const camera = fg.camera();
+    const at = new Map<string, { x: number; y: number }>();
+    const point = new Vector3();
+    for (const { id, x = 0, y = 0, z = 0 } of fg.graphData().nodes) {
+      point.set(x, y, z).project(camera);
+      if (point.z < 1) at.set(id, { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * tall });
+    }
+
+    const focus = focusOf(style);
+    const lit = (id: string): boolean => !!highlight && highlight.ranks[id] !== undefined;
+    const beside = (id: string): boolean => !highlight && focus !== null && id !== focus && near.has(id);
+    if (focus === null) rankedRef.current = null;
+    else if (rankedRef.current?.focus !== focus || rankedRef.current.near !== near) {
+      const here = at.get(focus);
+      const far = (id: string): number => {
+        const there = at.get(id);
+        return here && there ? Math.hypot(here.x - there.x, here.y - there.y) : Infinity;
+      };
+      const ids = [...near]
+        .filter((id) => id !== focus)
+        .map((id) => {
+          const links = graphRef.current.edges(focus, id).map((edge) => graphRef.current.getEdgeAttributes(edge));
+          const typed = links.some((attrs) => edgeVisibility(attrs, style.settings, style.time).typed);
+          return { id, typed, weight: Math.max(0, ...links.map((attrs) => attrs.weight)), far: far(id) };
+        })
+        .sort((a, b) => Number(b.typed) - Number(a.typed) || b.weight - a.weight || a.far - b.far)
+        .map(({ id }) => id);
+      rankedRef.current = { focus, near, ids };
+    }
+    const named = fg.graphData().nodes.filter((n) => lookOf(n).showLabel && at.has(n.id));
+    const rank = (id: string): number => highlight?.ranks[id]?.[0] ?? 0;
+    const inbound = (id: string): number => style.derived.inbound.get(id) ?? 0;
+    const others = named
+      .filter((n) => !beside(n.id))
+      .sort((a, b) => Number(lookOf(b).strong) - Number(lookOf(a).strong) || rank(a.id) - rank(b.id) || inbound(b.id) - inbound(a.id));
+    const flying = flightRef.current !== null;
+    const order = flying ? [selected] : [selected, hovered, ...others.map((n) => n.id), ...(rankedRef.current?.ids ?? []).filter(beside)];
+
+    const labels = order.flatMap((id): Label[] => {
+      const star = id === null ? undefined : starsRef.current.get(id);
+      const spot = id === null ? undefined : at.get(id);
+      if (id === null || !star || !spot || (highlight && id !== selected && id !== hovered && !lit(id))) return [];
+      const w = Math.ceil(measureText(star.text, star.strong ? FONTS.starStrong : FONTS.star));
+      const over = { x: spot.x - w / 2, y: spot.y - star.lift - height, w, h: height };
+      const under = { ...over, y: spot.y + star.lift };
+      // A name stays on its side of the star while it can.
+      const spots = star.label.visible && star.label.center.y === 0 ? [under, over] : [over, under];
+      return [{ key: id, spots: () => spots, counted: beside(id) }];
+    });
+    const frame = { x: margin, y: margin, w: width - 2 * margin, h: tall - 2 * margin };
+    const placed = placeLabels(
+      labels,
+      cardsRef.current.map((box) => ({ boxes: [box] })),
+      frame,
+      { gap, most: neighbors },
+    );
+    for (const [id, star] of starsRef.current) {
+      const box = placed.get(id);
+      star.label.visible = box !== undefined;
+      const spot = at.get(id);
+      if (!box || !spot) continue;
+      const under = box.y > spot.y;
+      star.label.center.set(0.5, under ? 0 : 1);
+      star.label.element.style.padding = under ? `${star.lift}px 0 0` : `0 0 ${star.lift}px`;
+    }
   };
 
   // Galaxy only: turn slowly, but hold still under a hovered node and during camera flights.
@@ -301,9 +398,13 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
     if (flightRef.current) clearTimeout(flightRef.current);
     flightRef.current = setTimeout(() => {
       flightRef.current = null;
+      // Arrived: the neighbours are ranked again from here.
+      rankedRef.current = null;
       applySpin();
+      placeNames();
     }, ms);
     applySpin();
+    placeNames();
   };
 
   const filament = (color: string, opacity: number): LineBasicMaterial => {
@@ -345,6 +446,8 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
       else fg.zoomToFit(600, 24);
     };
     const fitTimer = setTimeout(fitOnce, 700);
+    // The stars turn and the user turns them: the names follow.
+    const namesTimer = galaxy ? setInterval(placeNames, GALAXY.names.every) : undefined;
     holdSpin(800);
     const place = () => ({ x: pointerRef.current.x, y: pointerRef.current.y, width: el.clientWidth, height: el.clientHeight });
     fg.showNavInfo(false)
@@ -431,6 +534,7 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
     });
     return () => {
       clearTimeout(fitTimer);
+      clearInterval(namesTimer);
       if (flightRef.current) clearTimeout(flightRef.current);
       flightRef.current = null;
       onReady(null);
@@ -515,6 +619,7 @@ export default function Graph3D({ look, graph, ctx, positions, onReady }: Graph3
         const star = starsRef.current.get(n.id);
         if (star) styleStar(star, n);
       }
+      placeNames();
       return;
     }
     fg.backgroundColor(style.palette.surface)

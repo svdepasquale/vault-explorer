@@ -59,6 +59,16 @@ export function createRenderer(resolve: Resolve): MarkdownIt {
     }
   });
 
+  // Every block says the line it starts at (0-based), so that a passage can be found in the text.
+  md.core.ruler.push('source-lines', (state) => {
+    for (const token of state.tokens) if (token.map && token.nesting >= 0) token.attrSet('data-line', String(token.map[0]));
+  });
+
+  // A wide table scrolls in a box of its own.
+  md.renderer.rules['table_open'] = (tokens, idx, options, _env, self) =>
+    `<div class="table-scroll">${self.renderToken(tokens, idx, options)}`;
+  md.renderer.rules['table_close'] = (tokens, idx, options, _env, self) => `${self.renderToken(tokens, idx, options)}</div>`;
+
   const defaultLinkOpen = md.renderer.rules['link_open'] ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
   md.renderer.rules['link_open'] = (tokens, idx, options, env, self) => {
     const href = String(tokens[idx]?.attrGet('href') ?? '');

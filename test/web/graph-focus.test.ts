@@ -4,7 +4,16 @@ import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
 import { DEFAULT_GRAPH, type GraphSettings } from '../../src/web/app/store.ts';
 import { buildGraph, type EdgeAttrs } from '../../src/web/views/graph/build.ts';
-import { computeVisible, edgeColor, nodeLook, type StyleContext, withHover } from '../../src/web/views/graph/style.ts';
+import {
+  computeVisible,
+  edgeColor,
+  edgeVisibility,
+  focusReach,
+  nodeLook,
+  pagesShown,
+  type StyleContext,
+  withHover,
+} from '../../src/web/views/graph/style.ts';
 import { link, relation, webModel, webPage } from './model.ts';
 
 const born = (iso: string) => ({ git: { first: iso, last: null, commits: [] } });
@@ -26,7 +35,7 @@ function lookOf(id: string, settings: GraphSettings, time: number | null) {
   const visible = computeVisible(graph, derived, settings, null, time);
   const ctx = withHover(
     graph,
-    { derived, settings, selected: null, highlight: null, palette: PALETTES.light, time, visible },
+    { derived, settings, selected: null, highlight: null, palette: PALETTES.light, usage: null, time, visible },
     'entities/x',
   );
   const page = derived.pageById.get(id);
@@ -54,6 +63,15 @@ describe('hover highlight', () => {
   });
 });
 
+describe('one predicate', () => {
+  it('shows its relations also when the typed ones are switched off', () => {
+    const attrs = graph.getEdgeAttributes(graph.edges('entities/x', 'entities/z')[0] as string);
+    const only = { ...DEFAULT_GRAPH, showRelations: false, predicate: attrs.predicates[0] ?? null };
+    expect(edgeVisibility(attrs, only, null)).toEqual({ typed: true, body: false });
+    expect(edgeVisibility(attrs, { ...only, predicate: null }, null).typed).toBe(false);
+  });
+});
+
 describe('focus on a neighbourhood', () => {
   // a chain a - b - c - d: at two hops from a, c is in and d is out.
   const chain = derive(
@@ -67,7 +85,16 @@ describe('focus on a neighbourhood', () => {
   function at(focusDepth: number, hovered: string | null, patch: Partial<GraphSettings> = {}) {
     const settings: GraphSettings = { ...DEFAULT_GRAPH, focusDepth, ...patch };
     const visible = computeVisible(chainGraph, chain, settings, 'entities/a', null);
-    const base = { derived: chain, settings, selected: 'entities/a', highlight: null, palette: PALETTES.light, time: null, visible };
+    const base = {
+      derived: chain,
+      settings,
+      selected: 'entities/a',
+      highlight: null,
+      palette: PALETTES.light,
+      usage: null,
+      time: null,
+      visible,
+    };
     const ctx = withHover(chainGraph, base, hovered);
     const looks = Object.fromEntries([...visible].map((id) => [id.at(-1), nodeLook(chain.pageById.get(id) as Page, ctx)]));
     const edge = chainGraph.getEdgeAttributes('entities/b', 'entities/c');
@@ -126,6 +153,7 @@ describe('one-sided colour', () => {
       selected: null,
       highlight: null,
       palette,
+      usage: null,
       hovered: null,
       near: new Set(),
       time,
@@ -137,5 +165,32 @@ describe('one-sided colour', () => {
   it('tints a drawn relation one-sided only from the relations actually drawn', () => {
     const filtered: GraphSettings = { ...DEFAULT_GRAPH, predicate: 'hosted_on', showAsymmetric: true };
     expect(colorUnder(filtered, null)).toBe(palette.typedEdge);
+  });
+});
+
+describe('focusReach', () => {
+  const chain = derive(
+    webModel({
+      pages: ['a', 'b', 'c', 'd'].map((id) => webPage(`entities/${id}`)),
+      links: [link('entities/a', 'entities/b', null), link('entities/b', 'entities/c', null), link('entities/c', 'entities/d', null)],
+    }),
+  );
+  const reach = (focusDepth: number, selected: string | null, hidden?: string) => {
+    const shown = pagesShown(chain, DEFAULT_GRAPH, selected, null);
+    if (hidden) shown.delete(hidden);
+    const reached = focusReach(buildGraph(chain), shown, { ...DEFAULT_GRAPH, focusDepth }, selected, null);
+    return reached && [...reached].map(([id, d]) => `${id.at(-1)}${d}`).join(' ');
+  };
+
+  it('says how far each page is from the focused one', () => {
+    expect([reach(1, 'entities/a'), reach(2, 'entities/a'), reach(3, 'entities/b')]).toEqual(['a0 b1', 'a0 b1 c2', 'b0 a1 c1 d2']);
+  });
+
+  it('goes through the pages that are drawn only', () => {
+    expect(reach(3, 'entities/a', 'entities/b')).toBe('a0');
+  });
+
+  it('is no focus without a depth, without a page, or on a page that is not drawn', () => {
+    expect([reach(0, 'entities/a'), reach(1, null), reach(1, 'entities/a', 'entities/a')]).toEqual([null, null, null]);
   });
 });

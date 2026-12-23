@@ -1,87 +1,140 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { KIND_DESCRIPTIONS, KIND_LABELS, PAGE_KINDS, type PageKind } from '../../../shared/model.ts';
-import { useDerived } from '../../app/derived.ts';
-import { FRESHNESS_BUCKETS, freshnessBucket } from '../../app/palette.ts';
-import { useStore } from '../../app/store.ts';
-import { usePalette } from '../../app/theme.ts';
+import { formatDate } from '../../app/format.ts';
+import { isScale, levelOf, SCALE_LEVELS } from '../../app/scales.ts';
+import { hiddenOnGraph, useStore } from '../../app/store.ts';
+import { BookmarkIcon, RingIcon } from './GraphStrip.tsx';
+import { MapGuide } from './MapGuide.tsx';
+import { OVER_GRAPH } from './overlays.ts';
 import type { RegionMap } from './regions.ts';
-import { matchesEmphasis } from './style.ts';
+import { matchesEmphasis, type StyleContext } from './style.ts';
 
-/** Legend for the active color mode; kind rows double as visibility toggles. */
-export function GraphLegend({ visible, map }: { visible: Set<string>; map: RegionMap | null }) {
-  const derived = useDerived();
-  const settings = useStore((s) => s.graph);
+export interface GraphLegendProps {
+  size: 'wide' | 'compact' | 'narrow';
+  ctx: Omit<StyleContext, 'hovered' | 'near'>;
+  map: RegionMap | null;
+  /** Which of the map's marks are in use. */
+  marks: { changed: boolean; threads: boolean };
+}
+
+/** What the colors mean now, with the pages of each on the graph; the kinds are switches too. */
+export function GraphLegend({ size, ctx, map, marks }: GraphLegendProps) {
+  const status = useStore((s) => s.status);
   const updateGraph = useStore((s) => s.updateGraph);
-  const palette = usePalette();
-  if (!derived) return null;
-  const pages = derived.model.pages;
+  const [byHand, setByHand] = useState(false);
+  const [guide, setGuide] = useState(false);
+  const { derived, settings, palette, usage, visible, time } = ctx;
+  const { colorBy, emphasis, hiddenKinds } = settings;
   const galaxy = settings.dimension === '3d' && settings.look === 'galaxy';
+  const pages = derived.model.pages.filter((p) => visible.has(p.id));
+  const open = size === 'wide' || byHand;
 
-  const toggleKind = (kind: PageKind): void => {
-    const hidden = settings.hiddenKinds.includes(kind) ? settings.hiddenKinds.filter((k) => k !== kind) : [...settings.hiddenKinds, kind];
-    updateGraph({ hiddenKinds: hidden });
-  };
-
-  let rows: ReactNode;
-  if (settings.colorBy === 'freshness') {
+  let rows: { key: string; swatch: ReactNode; label: string; count: number | null; kind?: PageKind }[];
+  if (isScale(colorBy)) {
     const counts = [0, 0, 0, 0];
+    let unknown = 0;
     for (const p of pages) {
-      if (!visible.has(p.id)) continue;
-      const age = derived.ageDays(p);
-      if (age !== null) counts[freshnessBucket(age)] = (counts[freshnessBucket(age)] ?? 0) + 1;
+      const level = levelOf(colorBy, p, derived, usage);
+      if (level === null) unknown++;
+      else counts[level] = (counts[level] ?? 0) + 1;
     }
-    rows = [...FRESHNESS_BUCKETS.keys()].reverse().map((i) => (
-      <li key={i} className="legend-row">
-        <span className="legend-swatch" style={{ background: palette.freshness[i] }} />
-        <span className="legend-label">{FRESHNESS_BUCKETS[i]?.label}</span>
-        <span className="legend-count">{counts[i]}</span>
-      </li>
-    ));
-  } else if (settings.colorBy === 'emphasis') {
-    const { field, value } = settings.emphasis;
-    const matching = pages.filter((p) => visible.has(p.id) && matchesEmphasis(p, settings)).length;
-    rows = (
-      <>
-        <li className="legend-row">
-          <span className="legend-swatch" style={{ background: palette.accent }} />
-          <span className="legend-label">{value ? `${field}: ${value}` : `Pick a ${field}`}</span>
-          <span className="legend-count">{value ? matching : ''}</span>
-        </li>
-        <li className="legend-row">
-          <span className="legend-swatch" style={{ background: palette.dim }} />
-          <span className="legend-label">Other pages</span>
-          <span className="legend-count">{value ? visible.size - matching : ''}</span>
-        </li>
-      </>
-    );
+    rows = SCALE_LEVELS[colorBy].map((label, i) => ({
+      key: label,
+      swatch: <Swatch dot={palette.levels[i]?.dot} fill={map ? palette.levels[i]?.fill : undefined} />,
+      label,
+      count: counts[i] ?? 0,
+    }));
+    rows.reverse();
+    if (unknown > 0) rows.push({ key: 'unknown', swatch: <Swatch dot={palette.ink3} />, label: 'No known date', count: unknown });
+  } else if (colorBy === 'emphasis' && emphasis.value) {
+    const matching = pages.filter((p) => matchesEmphasis(p, settings)).length;
+    rows = [
+      { key: 'match', swatch: <Swatch dot={palette.accent} />, label: `${emphasis.field}: ${emphasis.value}`, count: matching },
+      { key: 'other', swatch: <Swatch dot={palette.dim} />, label: 'Other pages', count: pages.length - matching },
+    ];
   } else {
-    rows = PAGE_KINDS.map((kind) => {
-      const total = pages.filter((p) => p.kind === kind && (!map || map.cells.has(p.id))).length;
-      if (!total) return null;
-      const hidden = settings.hiddenKinds.includes(kind);
-      return (
-        <li key={kind}>
-          <button
-            type="button"
-            className={`legend-row legend-toggle${hidden ? ' off' : ''}`}
-            aria-pressed={!hidden}
-            title={`${KIND_DESCRIPTIONS[kind]} — click to ${hidden ? 'show' : 'hide'}`}
-            onClick={() => toggleKind(kind)}
-          >
-            <span className="legend-swatch" style={{ background: palette.kind[kind] }} />
-            <span className="legend-label">{KIND_LABELS[kind]}</span>
-            <span className="legend-count">{total}</span>
-          </button>
-        </li>
-      );
+    // A kind switched off keeps its row, to be switched on again, with the pages it would bring back.
+    rows = PAGE_KINDS.flatMap((kind) => {
+      const off = hiddenKinds.includes(kind);
+      const count = off
+        ? derived.model.pages.filter(
+            (p) => p.kind === kind && (!map || map.cells.has(p.id)) && !hiddenOnGraph(p, { ...settings, hiddenKinds: [] }),
+          ).length
+        : pages.filter((p) => p.kind === kind).length;
+      const exists = derived.model.pages.some((p) => p.kind === kind && (!map || map.cells.has(p.id)));
+      return exists ? [{ key: kind, swatch: <Swatch dot={palette.kind[kind]} />, label: KIND_LABELS[kind], count, kind }] : [];
     });
   }
 
+  const toggleKind = (kind: PageKind): void =>
+    updateGraph({ hiddenKinds: hiddenKinds.includes(kind) ? hiddenKinds.filter((k) => k !== kind) : [...hiddenKinds, kind] });
+
+  if (guide && map) {
+    return (
+      <div className="graph-legend graph-guide card" {...OVER_GRAPH}>
+        <MapGuide map={map} derived={derived} onClose={() => setGuide(false)} />
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" className="graph-legend graph-legend-folded btn btn-over" onClick={() => setByHand(true)} {...OVER_GRAPH}>
+        {size === 'narrow'
+          ? 'Legend'
+          : rows.map(({ key, swatch, label, count }) => (
+              <span key={key} className="legend-short" title={label}>
+                {swatch}
+                {count}
+              </span>
+            ))}
+      </button>
+    );
+  }
   return (
-    <div className="graph-legend card" role="group" aria-label="Legend">
-      <ul className="legend-list">{rows}</ul>
+    <div className="graph-legend card" role="group" aria-label="Legend" {...OVER_GRAPH}>
+      {size !== 'wide' && (
+        <button type="button" className="btn-link graph-legend-hide" onClick={() => setByHand(false)}>
+          Hide
+        </button>
+      )}
+      {colorBy === 'recalled' && (
+        <p className="legend-note">
+          Automatic recall · {status?.platform === 'darwin' ? 'This Mac' : 'This machine'}
+          {usage?.since ? ` · since ${formatDate(usage.since)}` : ''}
+        </p>
+      )}
+      {colorBy === 'activity' && <p className="legend-note">Last 30 days</p>}
+      <ul className="legend-list">
+        {rows.map(({ key, swatch, label, count, kind }) => {
+          const off = kind !== undefined && hiddenKinds.includes(kind);
+          const inner = (
+            <>
+              {swatch}
+              <span className="legend-label">{label}</span>
+              <span className="legend-count">{count}</span>
+            </>
+          );
+          return (
+            <li key={key}>
+              {kind ? (
+                <button
+                  type="button"
+                  className={`legend-row legend-toggle${off ? ' off' : ''}`}
+                  aria-pressed={!off}
+                  title={`${KIND_DESCRIPTIONS[kind]}: click to ${off ? 'show' : 'hide'}`}
+                  onClick={() => toggleKind(kind)}
+                >
+                  {inner}
+                </button>
+              ) : (
+                <span className="legend-row">{inner}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {!map && (
-        <ul className="legend-list legend-edges">
+        <ul className="legend-list legend-more">
           <li className="legend-row">
             <svg width="26" height="10" aria-hidden="true">
               {galaxy ? (
@@ -113,11 +166,46 @@ export function GraphLegend({ visible, map }: { visible: Set<string>; map: Regio
         </ul>
       )}
       {map && (
-        <p className="legend-note">
-          Regions are pages that link to each other. Archived pages, rollups, indexes and pages without links are left out.
-        </p>
+        <ul className="legend-list legend-more">
+          {marks.changed && time === null && (
+            <li className="legend-row">
+              <RingIcon />
+              <span className="legend-label">Changed since last visit</span>
+            </li>
+          )}
+          {time !== null && (
+            <li className="legend-row">
+              <RingIcon />
+              <span className="legend-label">Created in the last 7 days</span>
+            </li>
+          )}
+          {marks.threads && time === null && (
+            <li className="legend-row">
+              <BookmarkIcon />
+              <span className="legend-label">Open thread</span>
+            </li>
+          )}
+          <li>
+            <button type="button" className="legend-row legend-toggle" onClick={() => setGuide(true)}>
+              <span className="legend-label">How to read the map</span>
+              <span className="legend-info" aria-hidden="true">
+                i
+              </span>
+            </button>
+          </li>
+        </ul>
       )}
-      {settings.colorBy === 'kind' && <p className="legend-note">Size = pages linking here. Gray kinds share one hue; labels name them.</p>}
+      {!map && <p className="legend-note">The larger a dot, the more pages link to it.</p>}
     </div>
+  );
+}
+
+/** A color as the graph shows it: a dot, on the map with the cell around it when that has a color of its own. */
+function Swatch({ dot, fill }: { dot: string | undefined; fill?: string | undefined }) {
+  if (!fill) return <span className="legend-swatch" style={{ background: dot }} />;
+  return (
+    <span className="legend-cell" style={{ background: fill }}>
+      <span style={{ background: dot }} />
+    </span>
   );
 }

@@ -98,25 +98,24 @@ export function QueryBar({ vault, enabled }: { vault: string; enabled: boolean }
           )}
         </button>
       </div>
-      <p className="recall-form-hint">
-        English queries recall better: the vault is written in English. Claude’s own protocol retrieves the top {CLAUDE_TOP}; Enter runs the
-        query.
-      </p>
       {history.length > 0 && (
         <div className="recall-history" role="group" aria-label="Recent queries">
           <span className="recall-history-label">Recent</span>
-          {history.map((h) => (
-            <button
-              key={h.query}
-              type="button"
-              className="recall-chip"
-              title={`Run again: “${h.query}” (top ${h.top})`}
-              disabled={!enabled || running}
-              onClick={() => rerun(h.query, h.top)}
-            >
-              {h.query}
-            </button>
-          ))}
+          {/* One line: the chips that do not fit wrap out of sight. */}
+          <div className="recall-chips">
+            {history.map((h) => (
+              <button
+                key={h.query}
+                type="button"
+                className="recall-chip"
+                title={`Run again: “${h.query}” (top ${h.top})`}
+                disabled={!enabled || running}
+                onClick={() => rerun(h.query, h.top)}
+              >
+                {h.query}
+              </button>
+            ))}
+          </div>
           <button type="button" className="btn-link recall-history-clear" onClick={() => useRecall.getState().clearHistory()}>
             Clear
           </button>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useDerived } from '../../app/derived.ts';
-import { formatDate, formatNumber } from '../../app/format.ts';
+import { type Derived, useDerived } from '../../app/derived.ts';
+import { formatDate, plural } from '../../app/format.ts';
 import { useStore } from '../../app/store.ts';
+import { OVER_GRAPH } from './overlays.ts';
 
 const WEEK = 7 * 86_400_000;
 const SPEEDS = [
@@ -10,17 +11,26 @@ const SPEEDS = [
   { ms: 60_000, label: '1 min' },
 ];
 
+/** When the first of some pages (those of the map; of the vault without `among`) was born. */
+export function firstBorn(derived: Derived, among?: { has: (id: string) => boolean }): number | null {
+  const born = derived.model.pages.flatMap((p) => ((!among || among.has(p.id)) && derived.bornAt(p)) || []);
+  return born.length > 0 ? Math.min(...born) : null;
+}
+
 /**
- * Time travel: replay the vault growing. Pages appear when they were first
- * committed, links when git first saw them written.
+ * Replays the growth of the graph: pages appear when they were first committed, links when git
+ * first saw them written. It starts from the first page there is to show, not from an empty graph.
  */
-export function TimeBar({ visibleNodes, visibleEdges }: { visibleNodes: number; visibleEdges: number }) {
+export function TimeBar({ start, visibleNodes, visibleEdges }: { start: number | null; visibleNodes: number; visibleEdges: number }) {
   const derived = useDerived();
   const time = useStore((s) => s.timeCursor);
   const setTime = useStore((s) => s.setTimeCursor);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(25_000);
-  const range = derived?.timeRange ?? null;
+  const range = useMemo((): [number, number] | null => {
+    const whole = derived?.timeRange;
+    return whole ? [Math.min(start ?? whole[0], whole[1]), whole[1]] : null;
+  }, [derived, start]);
   const rangeRef = useRef(range);
   rangeRef.current = range;
 
@@ -42,7 +52,7 @@ export function TimeBar({ visibleNodes, visibleEdges }: { visibleNodes: number; 
     let lastEmit = 0;
     let cursor = useStore.getState().timeCursor ?? rangeRef.current?.[0] ?? 0;
     const tick = (now: number): void => {
-      // Something else (Focus in graph, a vault switch) cleared the cursor: stop, do not overwrite it.
+      // Something else (Focus on map, a vault switch) cleared the cursor: stop, do not overwrite it.
       if (useStore.getState().timeCursor === null) {
         setPlaying(false);
         return;
@@ -80,19 +90,20 @@ export function TimeBar({ visibleNodes, visibleEdges }: { visibleNodes: number; 
           setTime(range[0]);
           setPlaying(true);
         }}
-        title="Replay how the vault grew, from the first commit to today"
+        title="Watch today’s pages and links appear, from the first one to today"
+        {...OVER_GRAPH}
       >
-        ▶ Time travel
+        ▶ Replay growth
       </button>
     );
   }
 
-  const cursor = time ?? range[0];
+  const cursor = Math.max(range[0], time ?? range[0]);
   const max = Math.max(1, ...weeks);
-  const progress = (cursor - range[0]) / (range[1] - range[0]);
+  const progress = (cursor - range[0]) / Math.max(1, range[1] - range[0]);
 
   return (
-    <div className="timebar card" role="group" aria-label="Time travel">
+    <div className="timebar card" role="group" aria-label="Replay growth" {...OVER_GRAPH}>
       <button
         type="button"
         className="btn btn-small timebar-play"
@@ -134,7 +145,7 @@ export function TimeBar({ visibleNodes, visibleEdges }: { visibleNodes: number; 
         />
       </div>
       <div className="timebar-counts">
-        {formatNumber(visibleNodes)} pages · {formatNumber(visibleEdges)} edges
+        {plural(visibleNodes, 'page')} · {plural(visibleEdges, 'link')}
       </div>
       <select
         className="select timebar-speed"

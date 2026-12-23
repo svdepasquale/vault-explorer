@@ -8,6 +8,12 @@ export interface RelationRow {
   oneSided: string | null;
 }
 
+/** A relation read from one of its two pages: `→ depends on`, `← hosts`. */
+export function relationFrom(page: string, r: Relation): string {
+  const def = PREDICATE.get(r.predicate);
+  return r.from === page ? `→ ${def?.label ?? r.predicate}` : `← ${def?.inverseLabel ?? def?.label ?? r.predicate}`;
+}
+
 /**
  * Typed relations read from this page's side, grouped by label. A partner shows up
  * once per label: a predicate with no inverse stays two Relation objects when both

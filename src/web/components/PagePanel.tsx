@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { HEALTH_CHECKS, type Page } from '../../shared/model.ts';
 import { api } from '../app/api.ts';
 import { pageChanges, useDerived, type Derived } from '../app/derived.ts';
-import { commitUrl, daysAgo, formatBytes, formatDate, formatNumber, plural, shortLabel } from '../app/format.ts';
+import { commitUrl, daysAgo, formatBytes, formatDate, formatNumber, shortLabel } from '../app/format.ts';
+import { hasCell } from '../app/map-pages.ts';
 import { relationRows } from '../app/relation-rows.ts';
 import { handToGraph, useStore } from '../app/store.ts';
 import { KindBadge } from './KindBadge.tsx';
 import { PageMarkdown } from './Markdown.tsx';
 import { PageLink } from './PageLink.tsx';
 import { SeverityBadge } from './SeverityBadge.tsx';
+
+const PanelFooter = lazy(() => import('../views/graph/PanelFooter.tsx'));
 
 type Tab = 'details' | 'content' | 'history';
 
@@ -53,41 +56,23 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
 
       <dl className="facts">
         <div>
-          <dt>Created</dt>
-          <dd>{formatDate(page.created ?? page.git.first)}</dd>
-        </div>
-        <div>
           <dt>Updated</dt>
           <dd>
             {formatDate(page.updated ?? page.git.last)} <span className="panel-muted">({daysAgo(age)})</span>
           </dd>
         </div>
         <div>
+          <dt>Retrieval</dt>
+          <dd>{page.indexed ? 'indexed' : 'not indexed'}</dd>
+        </div>
+        <div>
           <dt>Status</dt>
           <dd>{page.status ?? '—'}</dd>
         </div>
         <div>
-          <dt>Commits</dt>
-          <dd>{formatNumber(page.git.commits.length)}</dd>
+          <dt>Created</dt>
+          <dd>{formatDate(page.created ?? page.git.first)}</dd>
         </div>
-        <div>
-          <dt>Size</dt>
-          <dd>
-            {formatBytes(page.bytes)} · {formatNumber(page.words)} words
-          </dd>
-        </div>
-        {page.address && (
-          <div>
-            <dt>Address</dt>
-            <dd className="mono">{page.address}</dd>
-          </div>
-        )}
-        {!page.indexed && (
-          <div>
-            <dt>Retrieval</dt>
-            <dd>not indexed</dd>
-          </div>
-        )}
       </dl>
 
       {page.tags.length > 0 && (
@@ -97,7 +82,7 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
               key={t}
               type="button"
               className="tag"
-              title="Highlight this tag on the graph"
+              title="Highlight the pages with this tag"
               onClick={() => handToGraph({ colorBy: 'emphasis', emphasis: { field: 'tag', value: t } })}
             >
               #{t}
@@ -161,6 +146,28 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
         </h3>
         <LinkList ids={outLinks} derived={derived} />
       </section>
+
+      <section className="panel-section">
+        <h3>File</h3>
+        <dl className="facts">
+          <div>
+            <dt>Size</dt>
+            <dd>
+              {formatBytes(page.bytes)} · {formatNumber(page.words)} words
+            </dd>
+          </div>
+          <div>
+            <dt>Commits</dt>
+            <dd>{formatNumber(page.git.commits.length)}</dd>
+          </div>
+          {page.address && (
+            <div>
+              <dt>Address</dt>
+              <dd className="mono">{page.address}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
     </div>
   );
 }
@@ -210,10 +217,15 @@ function History({ page, derived }: { page: Page; derived: Derived }) {
 
 export function PagePanel({ id }: { id: string }) {
   const derived = useDerived();
+  const closePanel = useStore((s) => s.closePanel);
   const select = useStore((s) => s.select);
+  const region = useStore((s) => (s.view === 'graph' && s.graph.dimension === 'map' ? s.region : null));
+  const passage = useStore((s) => (s.passage?.id === id ? s.passage : null));
   const [tab, setTab] = useState<Tab>('details');
   const [openError, setOpenError] = useState<string | null>(null);
   const page = derived?.pageById.get(id);
+  const mapped = useStore((s) => s.graph.dimension === 'map');
+  const time = useStore((s) => (s.view === 'graph' ? s.timeCursor : null));
   const isMac = useStore((s) => s.status?.platform === 'darwin');
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on `id` on purpose, an error message belongs to the page that raised it
@@ -221,12 +233,16 @@ export function PagePanel({ id }: { id: string }) {
     setOpenError(null);
   }, [id]);
 
+  useEffect(() => {
+    if (passage) setTab('content');
+  }, [passage]);
+
   if (!derived || !page) {
     return (
       <aside className="panel">
         <div className="panel-header">
           <p className="panel-muted">Page {id} is not in this vault.</p>
-          <button type="button" className="btn btn-ghost panel-close" onClick={() => select(null)} aria-label="Close">
+          <button type="button" className="btn btn-ghost panel-close" onClick={closePanel} aria-label="Close">
             ×
           </button>
         </div>
@@ -234,10 +250,19 @@ export function PagePanel({ id }: { id: string }) {
     );
   }
 
+  // The map leaves some pages out: those have their neighbours in 2D.
+  const onItsMap = mapped && hasCell(derived, page.id);
+  const born = derived.bornAt(page);
+
   return (
     <aside className="panel" aria-label={`Page ${page.title}`}>
       <div className="panel-header">
         <div className="panel-heading">
+          {region && (
+            <button type="button" className="btn-link panel-back" onClick={() => select(null)}>
+              ‹ Back to region
+            </button>
+          )}
           <div className="panel-kicker">
             <KindBadge kind={page.kind} />
             <span className="panel-path mono">{page.path}</span>
@@ -245,20 +270,18 @@ export function PagePanel({ id }: { id: string }) {
           <h2 className="panel-title">{page.title}</h2>
           {page.title !== shortLabel(page.id) && <div className="panel-stem mono">[[{shortLabel(page.id)}]]</div>}
         </div>
-        <button
-          type="button"
-          className="btn btn-ghost panel-close"
-          onClick={() => select(null)}
-          aria-label="Close page panel"
-          title="Close (Esc)"
-        >
+        <button type="button" className="btn btn-ghost panel-close" onClick={closePanel} aria-label="Close page panel" title="Close (Esc)">
           ×
         </button>
       </div>
 
       <div className="panel-actions">
-        <button type="button" className="btn btn-small" onClick={() => handToGraph({ focusDepth: 1 })}>
-          Focus in graph
+        <button
+          type="button"
+          className="btn btn-small"
+          onClick={() => handToGraph({ focusDepth: 1, ...(mapped && !onItsMap ? { dimension: '2d' } : {}) })}
+        >
+          Focus on {onItsMap ? 'map' : 'graph'}
         </button>
         {isMac && (
           <>
@@ -291,6 +314,9 @@ export function PagePanel({ id }: { id: string }) {
       </div>
 
       {openError && <p className="panel-error">{openError}</p>}
+      {time !== null && born !== null && born > time && (
+        <p className="panel-early">Not yet created · {formatDate(new Date(born).toISOString())}</p>
+      )}
 
       <div className="panel-tabs" role="tablist">
         {(['details', 'content', 'history'] as const).map((t) => (
@@ -312,12 +338,14 @@ export function PagePanel({ id }: { id: string }) {
         {tab === 'details' && <Details page={page} derived={derived} />}
         {tab === 'content' && (
           <div className="panel-body">
-            <PageMarkdown id={page.id} />
+            <PageMarkdown id={page.id} passage={passage} />
           </div>
         )}
         {tab === 'history' && <History page={page} derived={derived} />}
       </div>
-      <div className="panel-footer panel-muted">{plural(derived.neighbors.get(page.id)?.size ?? 0, 'neighbour')}</div>
+      <Suspense fallback={<div className="panel-footer" />}>
+        <PanelFooter id={page.id} />
+      </Suspense>
     </aside>
   );
 }

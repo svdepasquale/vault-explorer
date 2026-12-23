@@ -37,7 +37,7 @@ function view({
 }) {
   const all: GraphSettings = { ...DEFAULT_GRAPH, ...settings };
   const visible = computeVisible(graph, derived, all, selected, null);
-  const style = withHover(graph, { derived, settings: all, selected, highlight, palette, time: null, visible }, hovered);
+  const style = withHover(graph, { derived, settings: all, selected, highlight, palette, usage: null, time: null, visible }, hovered);
   return {
     node: (id: string) => nodeDisplay(id, graph.getNodeAttributes(id), style),
     edge: (a: string, b: string) => {
@@ -77,8 +77,8 @@ describe('a page as sigma draws it', () => {
   });
 
   it('gives recall hits their rank and a larger node', () => {
-    const v = view({ highlight: { query: 'q', ranks: { 'entities/c': 2 } } });
-    expect(v.node('entities/c')).toMatchObject({ label: '2. c', labelVisibility: 'visible' });
+    const v = view({ highlight: { query: 'q', ranks: { 'entities/c': [2] } } });
+    expect(v.node('entities/c')).toMatchObject({ label: '#2 c', labelVisibility: 'visible' });
     expect(v.node('entities/c').size).toBe(graph.getNodeAttribute('entities/c', 'size') + 3);
   });
 });

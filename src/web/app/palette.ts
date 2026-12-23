@@ -23,8 +23,14 @@ export interface Palette {
   accent: string;
   /** Blue sequential ramp for continuous magnitude (heatmaps), index 0 = near zero. */
   sequential: string[];
-  /** Ordinal blue ramp for freshness buckets, stale → fresh (validated with --ordinal). */
-  freshness: string[];
+  /**
+   * The four levels of activity, age and recall, weakest first: a page's dot, and the fill of its
+   * cell on the map. The dots pass the validator as an ordinal ramp; so do the steps of the fills,
+   * whose weakest one is meant to be faint: the dot in it (3.2:1 at least) and the coast show the page.
+   */
+  levels: { dot: string; fill: string }[];
+  /** How much of a kind's color the cells of the map carry, over the surface. */
+  tint: number;
   status: { good: string; warning: string; serious: string; critical: string };
 }
 
@@ -69,7 +75,13 @@ export const PALETTES: Record<ThemeName, Palette> = {
     },
     accent: '#2a78d6',
     sequential: SEQUENTIAL,
-    freshness: ['#86b6ef', '#3987e5', '#1c5cab', '#0d366b'],
+    levels: [
+      { dot: '#3987e5', fill: '#ebf1f8' },
+      { dot: '#256abf', fill: '#c1d7f1' },
+      { dot: '#184f95', fill: '#97bde9' },
+      { dot: '#0d366b', fill: '#6da2e2' },
+    ],
+    tint: 0.28,
     status: STATUS,
   },
   dark: {
@@ -96,21 +108,13 @@ export const PALETTES: Record<ThemeName, Palette> = {
     accent: '#3987e5',
     // Dark mode flips the sequential anchor: near-zero recedes into the dark surface.
     sequential: [...SEQUENTIAL].reverse(),
-    freshness: ['#184f95', '#2a78d6', '#6da7ec', '#cde2fb'],
+    levels: [
+      { dot: '#2a78d6', fill: '#1c2329' },
+      { dot: '#5598e7', fill: '#233952' },
+      { dot: '#86b6ef', fill: '#294e7b' },
+      { dot: '#cde2fb', fill: '#2f64a4' },
+    ],
+    tint: 0.36,
     status: STATUS,
   },
 };
-
-/** Freshness buckets by days since the last update, stale → fresh, matching `Palette.freshness`. */
-export const FRESHNESS_BUCKETS: readonly { label: string; maxDays: number }[] = [
-  { label: 'older than 90 days', maxDays: Number.POSITIVE_INFINITY },
-  { label: '31–90 days', maxDays: 90 },
-  { label: '8–30 days', maxDays: 30 },
-  { label: 'last 7 days', maxDays: 7 },
-];
-
-/** Index of the freshest bucket whose limit `days` is within. */
-export function freshnessBucket(days: number): number {
-  for (let i = FRESHNESS_BUCKETS.length - 1; i > 0; i--) if (days <= (FRESHNESS_BUCKETS[i]?.maxDays ?? 0)) return i;
-  return 0;
-}

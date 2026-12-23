@@ -50,6 +50,13 @@ describe('page body renderer', () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });
+
+  it('gives a table a box to scroll in, and its rows their line', () => {
+    const html = render('| a | b |\n|---|---|\n| 1 | 2 |\n');
+    expect(html).toMatch(/^<div class="table-scroll"><table data-line="0">/);
+    expect(html.trim()).toMatch(/<\/table>\s*<\/div>$/);
+    expect(html).toContain('<tr data-line="2">');
+  });
 });
 
 describe('hot.md bullet renderer', () => {

@@ -23,7 +23,7 @@ const tagged: GraphSettings = { ...DEFAULT_GRAPH, colorBy: 'emphasis', emphasis:
 
 function view(settings: GraphSettings, selected: string | null, hovered: string | null = null) {
   const visible = computeVisible(graph, derived, settings, selected, null);
-  const ctx = withHover(graph, { derived, settings, selected, highlight: null, palette, time: null, visible }, hovered);
+  const ctx = withHover(graph, { derived, settings, selected, highlight: null, palette, usage: null, time: null, visible }, hovered);
   return {
     focus: focusOf(ctx),
     look: (id: string) => {
@@ -78,7 +78,7 @@ describe('handToGraph', () => {
   beforeEach(() => {
     useStore.setState({
       view: 'overview',
-      highlight: { query: 'q', ranks: { 'entities/near': 1 } },
+      highlight: { query: 'q', ranks: { 'entities/near': [1] } },
       timeCursor: 1,
       graph: { ...DEFAULT_GRAPH, focusDepth: 2 },
     });
@@ -113,7 +113,14 @@ describe('readGraph', () => {
   };
 
   it('drops a saved highlight on a field that no longer exists, and keeps the other settings', () => {
-    expect(saved({ dimension: 'map', emphasis: { field: 'domain', value: null } })).toEqual({ ...DEFAULT_GRAPH, dimension: 'map' });
+    expect(saved({ labels: 'always', emphasis: { field: 'domain', value: null } })).toEqual({ ...DEFAULT_GRAPH, labels: 'always' });
+  });
+
+  it('starts every session from the map, coloured by kind', () => {
+    expect(saved({ dimension: '3d', look: 'galaxy', colorBy: 'freshness', showBodyLinks: false })).toEqual({
+      ...DEFAULT_GRAPH,
+      showBodyLinks: false,
+    });
   });
 
   it('keeps a saved highlight field that exists', () => {

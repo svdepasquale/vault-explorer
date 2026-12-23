@@ -2,9 +2,13 @@ import { polygonArea, polygonContains } from 'd3';
 import { describe, expect, it } from 'vitest';
 import type { Link, Page } from '../../src/shared/model.ts';
 import { derive } from '../../src/web/app/derived.ts';
+import { hasCell } from '../../src/web/app/map-pages.ts';
 import { buildGraph } from '../../src/web/views/graph/build.ts';
-import { borders, buildRegionMap, hubOf, nameFits, outlineOf, placeNames, representatives } from '../../src/web/views/graph/regions.ts';
-import { link, webModel, webPage } from './model.ts';
+import { recallMap, redrawMap, mapOf as remembered, undoRedraw } from '../../src/web/views/graph/map-memory.ts';
+import { pairWording, regionLinks, tellingTags } from '../../src/web/views/graph/region-links.ts';
+import { borders, buildRegionMap, hubOf, outlineOf, type RegionMap } from '../../src/web/views/graph/regions.ts';
+import { DEFAULT_GRAPH } from '../../src/web/app/store.ts';
+import { link, relation, webModel, webPage } from './model.ts';
 
 /** `size` pages: the hub, linked to all twice as strongly, and the others linked to the next four. */
 function cluster(name: string, size: number): { pages: Page[]; links: Link[] } {
@@ -44,11 +48,13 @@ describe('regions', () => {
   it('counts the links inside a region and towards the others', () => {
     const [g, k, a] = house.regions;
     expect(g?.links).toBe(garden.links.length);
-    expect(k?.ties).toEqual([
+    expect(k?.ties).toMatchObject([
       { region: 0, links: 2 },
       { region: 2, links: 1 },
     ]);
-    expect(a?.ties).toEqual([{ region: 1, links: 1 }]);
+    expect(a?.ties).toMatchObject([{ region: 1, links: 1 }]);
+    // A tie is as strong from both of its regions.
+    expect(k?.ties[1]?.strength).toBe(a?.ties[0]?.strength);
   });
 
   it('does not depend on the order of pages and links', () => {
@@ -83,10 +89,6 @@ describe('regions', () => {
   it('names a region after a lasting page, not a dated report', () => {
     expect(hubOf(['meta/2026-01-02-review', 'entities/garden'])).toBe('entities/garden');
     expect(hubOf(['meta/2026-01-02-review'])).toBe('meta/2026-01-02-review');
-    const region = house.regions[2];
-    if (!region) throw new Error('no region');
-    const dated = { ...region, pages: ['meta/2026-01-02-review', ...region.pages] };
-    expect(representatives(dated, 2)).toEqual(region.pages.slice(0, 2));
   });
 
   it('names a region after the better known of two pages that are level inside it', () => {
@@ -133,34 +135,123 @@ describe('borders', () => {
   const sides = [...house.cells.values()].flatMap((c) => c.sides.map((s) => ({ from: c.page, ...s })));
 
   it('are the coast and the lines between regions, each drawn once', () => {
-    const coast = sides.filter((s) => s.across === null).length;
     const inland = sides.filter((s) => s.across !== null && region(s.across) !== region(s.from)).length;
-    expect(borders(house, region).length).toBe(coast + inland / 2);
+    expect(borders(house).coast.length).toBe(sides.filter((s) => s.across === null).length);
+    expect(borders(house).inland.length).toBe(inland / 2);
   });
 
-  it('follow the pages shown: a hidden page leaves water behind', () => {
-    const inner = sides.find((s) => s.from === 'entities/garden');
-    expect(inner).toBeDefined();
-    const shown = (id: string): number | null => (id === 'entities/garden' ? null : region(id));
-    expect(borders(house, shown).length).toBeGreaterThan(borders(house, region).length);
-    expect(borders(house, () => null)).toEqual([]);
+  it('follow the pages drawn: one that is missing leaves water behind', () => {
+    const around = house.cells.get('entities/garden')?.sides.filter((s) => s.across !== null).length ?? 0;
+    const own = house.cells.get('entities/garden')?.sides.filter((s) => s.across === null).length ?? 0;
+    expect(borders(house, (id) => id !== 'entities/garden').coast.length).toBe(borders(house).coast.length + around - own);
+    expect(borders(house, () => false)).toEqual({ coast: [], inland: [] });
   });
 });
 
-describe('names', () => {
-  it('fit when no word has to be broken', () => {
-    expect(nameFits('roof', 40)).toBe(true);
-    expect(nameFits('garden-furniture', 80)).toBe(true);
-    expect(nameFits('garden-furniture', 50)).toBe(false);
+const centers = (map: RegionMap) => [...map.cells.values()].map((c) => [c.page, ...c.center.map((v) => v.toFixed(6))].join(' ')).sort();
+
+describe('the remembered shape', () => {
+  const input = (list: Page[], joins: Link[]) => {
+    const derived = derive(webModel({ pages: list, links: joins }));
+    return [buildGraph(derived), derived] as const;
+  };
+  const first = recallMap(...input(pages, links), null);
+
+  it('is the same map again for the same links', () => {
+    const again = recallMap(...input([...pages].reverse(), links), first.memory);
+    expect(centers(again.map)).toEqual(centers(first.map));
+    expect(again.memory.key).toBe(first.memory.key);
   });
 
-  it('do not cover one another, the first keeps its place', () => {
-    expect(
-      placeNames([
-        { x: 0, y: 0, text: 'garden' },
-        { x: 20, y: 5, text: 'kitchen' },
-        { x: 20, y: 40, text: 'attic' },
-      ]),
-    ).toEqual([true, false, true]);
+  it('hardly moves for a new page, and draws from nothing only when asked', () => {
+    const more = input([...pages, webPage('entities/lamp')], [...links, link('entities/lamp', 'entities/attic', null)]);
+    const next = recallMap(...more, first.memory);
+    expect(next.memory.key).not.toBe(first.memory.key);
+    expect(next.map.cells.has('entities/lamp')).toBe(true);
+    const moves = [...first.map.cells.values()].map((c) => {
+      const now = next.map.cells.get(c.page)?.center ?? [Infinity, Infinity];
+      return Math.hypot(now[0] - c.center[0], now[1] - c.center[1]) / c.room;
+    });
+    expect(moves.sort((a, b) => a - b)[Math.floor(moves.length / 2)]).toBeLessThan(1);
+  });
+});
+
+describe('the pages of the map', () => {
+  it('are known without drawing it', () => {
+    const list = [...pages, webPage('entities/alone'), webPage('index', { kind: 'nav' }), webPage('entities/old', { indexed: false })];
+    const joins = [...links, link('index', 'entities/alone', null), link('entities/old', 'entities/attic', null)];
+    const derived = derive(webModel({ pages: list, links: joins }));
+    const cells = buildRegionMap(buildGraph(derived), derived).cells;
+    expect(list.map((p) => p.id).filter((id) => hasCell(derived, id))).toEqual(list.map((p) => p.id).filter((id) => cells.has(id)));
+    expect(cells.has('entities/alone')).toBe(false);
+  });
+});
+
+describe('a redraw', () => {
+  it('is undone in its own vault only', () => {
+    const vault = (root: string) => {
+      const model = webModel({ pages, links });
+      return derive({ ...model, vault: { ...model.vault, root } });
+    };
+    const [one, other] = [vault('/one'), vault('/other')];
+    remembered(one);
+    redrawMap();
+    const redrawn = centers(remembered(one).map);
+    const theirs = centers(remembered(other).map);
+    undoRedraw();
+    expect(centers(remembered(other).map)).toEqual(theirs);
+    expect(centers(remembered(one).map)).toEqual(redrawn);
+  });
+});
+
+describe('what a region is about', () => {
+  const pair = relation('entities/kitchen-2', 'depends_on', 'entities/garden-3', null);
+  const derived = derive(webModel({ pages, links, relations: [pair] }));
+  const graph = buildGraph(derived);
+  const map = buildRegionMap(graph, derived);
+  const region = map.regions.find((r) => r.name === 'kitchen');
+  if (!region) throw new Error('no kitchen');
+  const everyone = new Set(map.cells.keys());
+  const about = (settings = DEFAULT_GRAPH, shown = everyone, time: number | null = null) =>
+    regionLinks(region, graph, (id) => map.cells.get(id)?.region, settings, shown, time);
+
+  it('lists the pairs that tie it to the others, typed ones first', () => {
+    const { inside, ties } = about();
+    expect(inside).toBe(kitchen.links.length);
+    expect(ties[0]?.pairs.map((p) => p.ends)).toEqual([
+      ['entities/kitchen-2', 'entities/garden-3'],
+      ['entities/kitchen-5', 'entities/garden-4'],
+    ]);
+    expect(pairWording(ties[0]?.pairs[0] as never)).toBe('→ depends on');
+  });
+
+  it('counts under the filters, and keeps the total', () => {
+    const { inside, insideTotal, ties } = about({ ...DEFAULT_GRAPH, showBodyLinks: false });
+    expect([inside, insideTotal]).toEqual([0, kitchen.links.length]);
+    expect([ties[0]?.pairs.length, ties[0]?.total]).toEqual([1, 2]);
+  });
+
+  it('lists only pairs that are drawn: both pages shown, and linked at the cursor of a replay', () => {
+    const without = new Set([...everyone].filter((id) => id !== 'entities/garden-3'));
+    expect(about(DEFAULT_GRAPH, without).ties[0]?.pairs.map((p) => p.ends)).toEqual([['entities/kitchen-5', 'entities/garden-4']]);
+    const dated = derive(webModel({ pages, links, relations: [{ ...pair, since: '2026-02-01T10:00:00Z' }] }));
+    const at = (day: string) =>
+      regionLinks(
+        region,
+        buildGraph(dated),
+        (id) => map.cells.get(id)?.region,
+        { ...DEFAULT_GRAPH, predicate: 'depends_on' },
+        everyone,
+        Date.parse(day),
+      ).ties[0];
+    expect([at('2026-01-01')?.pairs.length, at('2026-03-01')?.pairs.length, at('2026-01-01')?.total]).toEqual([0, 1, 2]);
+  });
+
+  it('names the tags its pages share and the rest of the map does not', () => {
+    const tagged = pages.map((p) => ({ ...p, tags: p.id.includes('kitchen') ? ['food', 'home'] : ['home'] }));
+    const one = derive(webModel({ pages: tagged, links }));
+    expect(tellingTags(region, map.cells.keys(), one)).toEqual(['food', 'home']);
+    const everywhere = derive(webModel({ pages: tagged.map((p) => ({ ...p, tags: ['home'] })), links: [] }));
+    expect(tellingTags({ ...region, pages: region.pages.slice(0, 2) }, map.cells.keys(), everywhere)).toEqual([]);
   });
 });

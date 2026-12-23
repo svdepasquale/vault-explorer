@@ -1,8 +1,8 @@
 /*
  * Design tokens. Values come from the data-viz reference palette (validated
  * with its contrast/CVD checker): surfaces, ink, chart chrome, the categorical
- * slots used for page kinds and the status scale. The blue sequential and
- * freshness ramps are only read from script (WebGL, Plot), so they live in
+ * slots used for page kinds and the status scale. The blue sequential ramp and
+ * the four levels are only read from script (WebGL, Plot), so they live in
  * palette.ts alone.
  * Dark values are selected steps, not an automatic inversion.
  *
@@ -68,7 +68,9 @@
   }
 }
 
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+/* What floats over the galaxy, which is dark in both themes. */
+.on-dark {
   color-scheme: dark;
   --plane: #0d0d0d;
   --surface: #1a1a19;

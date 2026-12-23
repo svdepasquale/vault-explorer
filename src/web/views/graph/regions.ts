@@ -1,15 +1,27 @@
-import { Delaunay, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3';
+import {
+  Delaunay,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  polygonArea,
+  type SimulationNodeDatum,
+} from 'd3';
 import Graph from 'graphology';
 import louvain from 'graphology-communities-louvain';
 import type { Derived } from '../../app/derived.ts';
 import { shortLabel } from '../../app/format.ts';
+import { onMap } from '../../app/map-pages.ts';
 import { hash01, type VaultGraph } from './build.ts';
 
 // The map view's geometry: the vault's pages grouped by their links, each group a region, each
 // page a cell of it. The idea is the atlas of cattanisimone/memini; the method is GMap's
 // (Gansner, Hu, Kobourov 2010): place the groups, place the pages, and let the Voronoi cells of
-// the pages, merged by group, draw the borders. All of it is a function of the links alone:
-// filters and time travel only choose which cells are drawn.
+// the pages, merged by group, draw the borders. All of it is a function of the links and of where
+// the pages were before (map-memory.ts keeps that): filters, colors and the replay only choose how
+// the cells are drawn.
 
 export type Point = [number, number];
 
@@ -22,7 +34,15 @@ export interface Region {
   /** Pairs of its pages that link to each other. */
   links: number;
   /** Regions tied to this one by links, strongest first. */
-  ties: { region: number; links: number }[];
+  ties: Tie[];
+}
+
+export interface Tie {
+  region: number;
+  /** Pairs of pages that link the two regions. */
+  links: number;
+  /** The same for the regions' sizes, 1 for the strongest tie of the map: large regions are not close just for being large. */
+  strength: number;
 }
 
 export interface Cell {
@@ -45,8 +65,13 @@ export interface RegionMap {
   regions: Region[];
   cells: Map<string, Cell>;
   /** minX, minY, maxX, maxY of the land. */
-  bounds: [number, number, number, number];
+  bounds: Bounds;
+  /** Where each page's cell was drawn from: given back to `buildRegionMap`, it draws the same map again. */
+  places: Places;
 }
+
+export type Bounds = [number, number, number, number];
+export type Places = ReadonlyMap<string, Point>;
 
 /** Groups below this size join the group they are most tied to. */
 const MIN_REGION = 4;
@@ -55,13 +80,17 @@ const LEVEL = 0.95;
 /** Distance between neighbouring pages, in map units. */
 const STEP = 40;
 
-/** The map shows what the vault knows today: archived pages, old rollups and indexes stay off it. */
-function onMap(derived: Derived, id: string): boolean {
-  const page = derived.pageById.get(id);
-  return page !== undefined && page.indexed && page.kind !== 'nav' && page.kind !== 'fold';
+/** What the map is drawn from, as one text: the same one gives the same map, whatever else changed in the vault. */
+export function linksKey(graph: VaultGraph, derived: Derived): string {
+  const pairs = graph.mapEdges((_key, attrs, a, b) => ({ ends: a < b ? [a, b] : [b, a], weight: attrs.weight }));
+  return pairs
+    .filter(({ ends }) => ends.every((id) => onMap(derived, id)))
+    .map(({ ends, weight }) => `${ends.join('\t')}\t${weight.toFixed(3)}`)
+    .sort()
+    .join('\n');
 }
 
-const isDated = (id: string): boolean => /^\d{4}-\d{2}-\d{2}/.test(shortLabel(id));
+export const isDated = (id: string): boolean => /^\d{4}-\d{2}-\d{2}/.test(shortLabel(id));
 
 /** The page groups, largest first, each with its most connected pages first; a page without links to any of them is in none. */
 export function groupPages(graph: VaultGraph, derived: Derived): string[][] {
@@ -128,38 +157,134 @@ export function hubOf(pages: string[]): string {
   return pages.find((id) => !isDated(id)) ?? pages[0] ?? '';
 }
 
-/** The pages that say what a region is about: its most connected ones, dated reports last. */
-export function representatives(region: Region, count: number): string[] {
-  return [...region.pages].sort((a, b) => Number(isDated(a)) - Number(isDated(b))).slice(0, count);
-}
-
 interface Disc extends SimulationNodeDatum {
+  index?: number;
   r: number;
 }
 
-/** Discs of the regions' sizes, touching, the tied ones close to each other. */
-function placeRegions(sizes: number[], ties: { source: number; target: number; links: number }[]): Point[] {
-  const discs: Disc[] = sizes.map((n, i) => {
-    // The sunflower below puts page n at STEP * 0.56 * sqrt(n), so that is where a region ends.
-    const angle = i * 2.4;
-    return { r: STEP * 0.56 * Math.sqrt(n) + STEP * 0.42, x: 60 * Math.sqrt(i) * Math.cos(angle), y: 60 * Math.sqrt(i) * Math.sin(angle) };
+interface TieEnds {
+  source: number;
+  target: number;
+  links: number;
+  strength: number;
+}
+
+/** Below this strength of its best tie, a region stands off the others, the more the weaker it is. */
+const LOOSE = 0.35;
+/** Ties at least this strong should be seen as a shared border. */
+const STRONG = 0.4;
+/** Layouts tried for a map drawn from nothing; the best one is kept. */
+const STARTS = 120;
+/** Regions placed over all the tries: with many of them there are fewer tries, or drawing the map takes seconds. */
+const PLACED = 1000;
+const ORIGIN: Point = [0, 0];
+
+/** The sunflower below puts page n at STEP * 0.56 * sqrt(n), so that is where a region ends. */
+const reach = (pages: number): number => STEP * 0.56 * Math.sqrt(pages);
+const radius = (pages: number): number => reach(pages) + STEP * 0.42;
+
+/** The regions as discs that pull on the ones they are tied to, without overlapping; `moat` is the widest water around a loose one, in steps. */
+function regionForces(discs: Disc[], ties: TieEnds[], moat: number) {
+  const best = discs.map((_d, i) => Math.max(0, ...ties.filter((t) => t.source === i || t.target === i).map((t) => t.strength)));
+  const water = best.map((b) => STEP * moat * Math.max(0, 1 - b / LOOSE));
+  return (
+    forceSimulation(discs)
+      .force(
+        'ties',
+        // d3 replaces the ends with the discs, in a copy.
+        forceLink<Disc, TieEnds>(ties.map((t) => ({ ...t })))
+          .distance((t) => (t.source as unknown as Disc).r + (t.target as unknown as Disc).r)
+          .strength((t) => 0.6 * t.strength),
+      )
+      .force('charge', forceManyBody().strength(-5))
+      // Wider than tall, like the window.
+      .force('x', forceX(0).strength(0.05))
+      .force('y', forceY(0).strength(0.08))
+      .force('collide', forceCollide<Disc>((d) => d.r + (water[d.index ?? 0] ?? 0)).iterations(6))
+      .stop()
+  );
+}
+
+const placeOf = (d: Disc): Point => [d.x ?? 0, d.y ?? 0];
+
+/** Where the regions go on a map drawn from nothing: of several layouts, the compact one that leaves the fewest strong ties apart. */
+function placeRegions(sizes: number[], ties: TieEnds[]): Point[] {
+  const radii = sizes.map(radius);
+  let kept: Point[] = [];
+  let lowest = Infinity;
+  const starts = Math.max(6, Math.min(STARTS, Math.round(PLACED / sizes.length)));
+  for (let start = 0; start < starts; start++) {
+    const discs = radii.map((r, i): Disc => {
+      const angle = 2 * Math.PI * hash01(`a${start},${i}`);
+      const distance = 60 * Math.sqrt(i) * (0.5 + hash01(`d${start},${i}`));
+      return { r, x: distance * Math.cos(angle), y: distance * Math.sin(angle) };
+    });
+    regionForces(discs, ties, 0.9).tick(150);
+    let cost = 0;
+    for (const t of ties) {
+      const [a, b] = [discs[t.source], discs[t.target]];
+      if (!a || !b) continue;
+      const gap = Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0)) - a.r - b.r;
+      if (gap > STEP * 0.3) cost += t.strength ** 2 * (6 + gap / STEP);
+    }
+    const [minX, minY, maxX, maxY] = boundsOf(
+      discs.flatMap((d): Point[] => [
+        [(d.x ?? 0) - d.r, (d.y ?? 0) - d.r],
+        [(d.x ?? 0) + d.r, (d.y ?? 0) + d.r],
+      ]),
+    );
+    cost += Math.max((maxX - minX) / 1.4, maxY - minY) / STEP;
+    if (cost < lowest) {
+      lowest = cost;
+      kept = discs.map(placeOf);
+    }
+  }
+  return kept;
+}
+
+const middle = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1] ?? 0;
+
+/**
+ * The map after an update: every region pulled back to where most of its pages were, by the same
+ * forces that place it on a new map, and every page to its old spot in the region.
+ */
+function moveOn(groups: string[][], ties: TieEnds[], places: Places): Point[] {
+  const sizes = groups.map((pages) => pages.length);
+  let fresh: Point[] | null = null;
+  const before = groups.map((pages, i): Point => {
+    const known = pages.flatMap((id) => [places.get(id) ?? []].filter((p): p is Point => p.length === 2));
+    if (known.length > 0) return [middle(known.map((p) => p[0])), middle(known.map((p) => p[1]))];
+    fresh ??= placeRegions(sizes, ties);
+    return fresh[i] ?? ORIGIN;
   });
-  const most = Math.max(1, ...ties.map((t) => t.links));
-  const simulation = forceSimulation(discs)
-    .force(
-      'ties',
-      forceLink<Disc, { source: number; target: number; links: number }>(ties)
-        .distance((l) => (l.source as unknown as Disc).r + (l.target as unknown as Disc).r)
-        .strength((l) => 0.5 * Math.sqrt(l.links / most)),
-    )
-    .force('charge', forceManyBody().strength(-20))
-    // Wider than tall, like the window.
-    .force('x', forceX(0).strength(0.05))
-    .force('y', forceY(0).strength(0.09))
-    .force('collide', forceCollide<Disc>((d) => d.r).iterations(6))
-    .stop();
-  simulation.tick(400);
-  return discs.map((d) => [d.x ?? 0, d.y ?? 0]);
+  const discs = before.map(([x, y], i): Disc => ({ x, y, r: radius(sizes[i] ?? 0) }));
+  regionForces(discs, ties, 1.2)
+    .force('back-x', forceX<Disc>((_d, i) => before[i]?.[0] ?? 0).strength(0.225))
+    .force('back-y', forceY<Disc>((_d, i) => before[i]?.[1] ?? 0).strength(0.225))
+    .tick(200);
+
+  const spots = groups.flatMap((pages, i) =>
+    pages.map((id): Point => {
+      const [x, y] = placeOf(discs[i] ?? { r: 0 });
+      const old = places.get(id);
+      const limit = reach(pages.length);
+      if (!old) {
+        const angle = 2 * Math.PI * hash01(id);
+        return [x + limit * Math.cos(angle), y + limit * Math.sin(angle)];
+      }
+      const [dx, dy] = [old[0] - (before[i]?.[0] ?? 0), old[1] - (before[i]?.[1] ?? 0)];
+      const k = Math.min(1, limit / Math.max(1e-9, Math.hypot(dx, dy)));
+      return [x + dx * k, y + dy * k];
+    }),
+  );
+  const pages = spots.map(([x, y]): SimulationNodeDatum => ({ x, y }));
+  forceSimulation(pages)
+    .force('x', forceX((_d, i) => spots[i]?.[0] ?? 0).strength(0.1))
+    .force('y', forceY((_d, i) => spots[i]?.[1] ?? 0).strength(0.1))
+    .force('collide', forceCollide(STEP * 0.48).iterations(4))
+    .stop()
+    .tick(150);
+  return pages.map((d) => [d.x ?? 0, d.y ?? 0]);
 }
 
 /** Sunflower order: the hub in the middle, the others around it, all with the same room. */
@@ -173,7 +298,8 @@ function sunflower(center: Point, pages: string[]): Point[] {
 }
 
 /** Points of open water around the land, so that the outer cells end in a coast. */
-function sea(land: Point[], [minX, minY, maxX, maxY]: [number, number, number, number]): Point[] {
+function sea(land: Point[]): Point[] {
+  const [minX, minY, maxX, maxY] = boundsOf(land);
   const nearest = Delaunay.from(land);
   const points: Point[] = [];
   const gap = STEP * 0.55;
@@ -187,7 +313,7 @@ function sea(land: Point[], [minX, minY, maxX, maxY]: [number, number, number, n
   return points;
 }
 
-function boundsOf(points: Iterable<Point>): [number, number, number, number] {
+function boundsOf(points: Iterable<Point>): Bounds {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [x, y] of points) {
     minX = Math.min(minX, x);
@@ -196,6 +322,33 @@ function boundsOf(points: Iterable<Point>): [number, number, number, number] {
     maxY = Math.max(maxY, y);
   }
   return [minX, minY, maxX, maxY];
+}
+
+const voronoiOf = (land: Point[], water: Point[]) => {
+  const box = boundsOf([...land, ...water]);
+  return Delaunay.from([...land, ...water]).voronoi([box[0] - STEP, box[1] - STEP, box[2] + STEP, box[3] + STEP]);
+};
+
+/** The sea without its puddles: water closed in by land and smaller than a page's cell is no lake, only a gap between cells. */
+function withoutPuddles(land: Point[], water: Point[]): Point[] {
+  const voronoi = voronoiOf(land, water);
+  const areaOf = (i: number): number => Math.abs(polygonArea((voronoi.cellPolygon(i) as Point[] | null) ?? []));
+  const cell = land.reduce((sum, _p, i) => sum + areaOf(i), 0) / Math.max(1, land.length);
+  const seen = new Set<number>();
+  const dry = new Set<number>();
+  for (let start = land.length; start < land.length + water.length; start++) {
+    if (seen.has(start)) continue;
+    const body = [start];
+    seen.add(start);
+    for (const i of body)
+      for (const next of voronoi.neighbors(i))
+        if (next >= land.length && !seen.has(next)) {
+          seen.add(next);
+          body.push(next);
+        }
+    if (body.reduce((sum, i) => sum + areaOf(i), 0) < cell) for (const i of body) dry.add(i);
+  }
+  return water.filter((_p, i) => !dry.has(land.length + i));
 }
 
 function centroid(ring: Point[]): Point {
@@ -221,7 +374,11 @@ function roomIn(ring: Point[], [cx, cy]: Point): number {
   return 2 * Math.min(...distances);
 }
 
-export function buildRegionMap(graph: VaultGraph, derived: Derived): RegionMap {
+/**
+ * The map of the vault. With the places of an earlier map the pages stay about where they were;
+ * with `exact`, for the same links, exactly there.
+ */
+export function buildRegionMap(graph: VaultGraph, derived: Derived, places?: Places, exact = false): RegionMap {
   const groups = groupPages(graph, derived);
   const regionOf = new Map(groups.flatMap((pages, i) => pages.map((id) => [id, i] as const)));
   const links = new Map<string, { source: number; target: number; links: number }>();
@@ -240,29 +397,42 @@ export function buildRegionMap(graph: VaultGraph, derived: Derived): RegionMap {
     tie.links++;
     links.set(key, tie);
   });
-  const ties = [...links.values()].sort((a, b) => b.links - a.links || a.source - b.source || a.target - b.target);
-  if (groups.length === 0) return { regions: [], cells: new Map(), bounds: [0, 0, 1, 1] };
+  if (groups.length === 0) return { regions: [], cells: new Map(), bounds: [0, 0, 1, 1], places: new Map() };
 
-  const centers = placeRegions(
-    groups.map((p) => p.length),
-    ties.map((t) => ({ ...t })), // d3 replaces the ends with the discs
-  );
+  const share = (t: { source: number; target: number; links: number }): number =>
+    t.links / Math.sqrt((groups[t.source]?.length ?? 1) * (groups[t.target]?.length ?? 1));
+  const top = Math.max(...[...links.values()].map(share));
+  const ties = [...links.values()]
+    .map((t): TieEnds => ({ ...t, strength: share(t) / top }))
+    .sort((a, b) => b.links - a.links || a.source - b.source || a.target - b.target);
+
   const ids = groups.flat();
-  let points = groups.flatMap((pages, i) => sunflower(centers[i] ?? [0, 0], pages));
-  const water = sea(points, boundsOf(points));
-  const box = boundsOf([...points, ...water]);
-  const voronoiOf = (land: Point[]) =>
-    Delaunay.from([...land, ...water]).voronoi([box[0] - STEP, box[1] - STEP, box[2] + STEP, box[3] + STEP]);
-  // Two rounds towards the middle of each cell even out the seams between the discs.
-  for (let round = 0; round < 2; round++) {
-    const voronoi = voronoiOf(points);
-    points = points.map((p, i) => {
-      const ring = voronoi.cellPolygon(i) as Point[] | null;
-      return ring ? centroid(ring.slice(0, -1)) : p;
-    });
+  const kept = places ? ids.flatMap((id) => [places.get(id)].filter((p) => p !== undefined)) : [];
+  let points: Point[];
+  if (exact && kept.length === ids.length) points = kept;
+  else {
+    if (places && kept.length > 0) points = moveOn(groups, ties, places);
+    else {
+      const centers = placeRegions(
+        groups.map((p) => p.length),
+        ties,
+      );
+      points = groups.flatMap((pages, i) => sunflower(centers[i] ?? ORIGIN, pages));
+    }
+    // Two rounds towards the middle of each cell even out the seams between the discs.
+    const water = sea(points);
+    for (let round = 0; round < 2; round++) {
+      const voronoi = voronoiOf(points, water);
+      points = points.map((p, i) => {
+        const ring = voronoi.cellPolygon(i) as Point[] | null;
+        return ring ? centroid(ring.slice(0, -1)) : p;
+      });
+    }
   }
 
-  const voronoi = voronoiOf(points);
+  // From the final points only, so that the same places always give the same coast.
+  const water = withoutPuddles(points, sea(points));
+  const voronoi = voronoiOf(points, water);
   const raw = ids.map((page, i): RawCell => {
     const ring = ((voronoi.cellPolygon(i) as Point[] | null) ?? []).slice(0, -1);
     const neighbors = [...voronoi.neighbors(i)];
@@ -289,10 +459,30 @@ export function buildRegionMap(graph: VaultGraph, derived: Derived): RegionMap {
       links: inside[id] ?? 0,
       ties: ties
         .filter((t) => t.source === id || t.target === id)
-        .map((t) => ({ region: t.source === id ? t.target : t.source, links: t.links })),
+        .map((t) => ({ region: t.source === id ? t.target : t.source, links: t.links, strength: t.strength }))
+        .sort((a, b) => b.strength - a.strength),
     };
   });
-  return { regions, cells, bounds: boundsOf([...cells.values()].flatMap(outlineOf)) };
+  return {
+    regions,
+    cells,
+    bounds: boundsOf([...cells.values()].flatMap(outlineOf)),
+    places: new Map(ids.map((id, i) => [id, points[i] ?? ORIGIN])),
+  };
+}
+
+/** Whether most of the strong ties are seen as a shared border; null on a map with too few of them to tell. */
+export function tiesMeet(map: RegionMap): boolean | null {
+  const touching = new Set<string>();
+  for (const cell of map.cells.values())
+    for (const { across } of cell.sides) {
+      const other = across === null ? undefined : map.cells.get(across)?.region;
+      if (other !== undefined && other !== cell.region) touching.add(`${cell.region},${other}`);
+    }
+  const strong = map.regions.flatMap((r) =>
+    r.ties.filter((t) => t.region > r.id && t.strength >= STRONG).map((t) => touching.has(`${r.id},${t.region}`)),
+  );
+  return strong.length < 4 ? null : strong.filter(Boolean).length >= 0.6 * strong.length;
 }
 
 const at = ([x, y]: Point): string => `${x.toFixed(3)},${y.toFixed(3)}`;
@@ -350,51 +540,19 @@ function roundBorders(raw: RawCell[]): Cell[] {
 export const outlineOf = (cell: Cell): Point[] => cell.sides.flatMap((s) => s.points);
 
 /**
- * The lines between areas. `area` says which area a page belongs to now (null: not drawn, open
- * water), so the same map gives the borders of the regions and the coast of the pages shown.
+ * The lines between areas, each drawn once: the coast, and the borders between regions. `drawn`
+ * leaves pages out (not born yet in a replay): what is next to them is coast.
  */
-export function borders(map: RegionMap, area: (page: string) => number | null): Point[][] {
-  return [...map.cells.values()].flatMap((cell) => {
-    const own = area(cell.page);
-    if (own === null) return [];
-    return cell.sides.flatMap(({ points, across }) => {
-      const other = across === null ? null : area(across);
-      // A line between two regions belongs to one of them, or it would be drawn twice.
-      return other === own || (other !== null && other < own) ? [] : [points];
-    });
-  });
-}
-
-/** Which names fit on screen without covering one another, the first ones served first. */
-export function placeNames(names: { x: number; y: number; text: string }[]): boolean[] {
-  const taken: { x: number; y: number; half: number }[] = [];
-  return names.map(({ x, y, text }) => {
-    const half = 3.6 * text.length + 4; // about the width of 12 px text
-    if (taken.some((t) => Math.abs(t.x - x) < t.half + half && Math.abs(t.y - y) < 18)) return false;
-    taken.push({ x, y, half });
-    return true;
-  });
-}
-
-/** The middle of some pages of the map. */
-export function centerOf(map: RegionMap, pages: string[]): Point {
-  const centers = pages.flatMap((id) => map.cells.get(id) ?? []).map((c) => c.center);
-  const n = Math.max(1, centers.length);
-  return [centers.reduce((sum, c) => sum + c[0], 0) / n, centers.reduce((sum, c) => sum + c[1], 0) / n];
-}
-
-/** Whether a page's name fits in a cell, broken at its hyphens and never inside a word. */
-export function nameFits(name: string, room: number): boolean {
-  let lines = 1;
-  let used = 0;
-  for (const word of name.split(/(?<=-)/)) {
-    const width = 6.9 * word.length; // 12 px semibold
-    if (width > room) return false;
-    if (used + width > room) {
-      lines++;
-      used = 0;
+export function borders(map: RegionMap, drawn: (page: string) => boolean = () => true): { coast: Point[][]; inland: Point[][] } {
+  const coast: Point[][] = [];
+  const inland: Point[][] = [];
+  for (const cell of map.cells.values()) {
+    if (!drawn(cell.page)) continue;
+    for (const { points, across } of cell.sides) {
+      const other = across !== null && drawn(across) ? map.cells.get(across)?.region : undefined;
+      if (other === undefined) coast.push(points);
+      else if (other > cell.region) inland.push(points);
     }
-    used += width;
   }
-  return 15 * lines <= room;
+  return { coast, inland };
 }
