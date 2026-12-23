@@ -1,188 +1,113 @@
-import { isOneSided, OVERSIZED_BYTES, PAGE_KINDS, PREDICATES, STALE_STATUSES, type Page, type PageKind } from '../../../shared/model.ts';
+import { PAGE_KINDS, type Page, type PageKind } from '../../../shared/model.ts';
+import { calendarDaysSince } from '../../app/dates.ts';
 import type { Derived } from '../../app/derived.ts';
+import { relationFrom } from '../../app/relation-rows.ts';
 
 export interface KindCount {
   kind: PageKind;
   count: number;
 }
 
-export interface PredicateStat {
-  /** Canonical predicate name, the graph filter key. */
-  name: string;
-  label: string;
-  total: number;
-  /** No declaration missing: on both pages, or on one where the schema asks no more. */
-  twoSided: number;
-  oneSided: number;
-  /** One-sided relations whose `from` page declares it (the target lacks the inverse). */
-  missingOnTarget: number;
-  /** One-sided relations declared only through the inverse on `to`. */
-  missingOnSource: number;
-  hasInverse: boolean;
-  known: boolean;
+export interface VaultTotals {
+  pages: number;
+  indexed: number;
+  links: number;
+  relations: number;
+  bytes: number;
+  commits: number;
+  /** Most numerous first. */
+  kinds: KindCount[];
 }
 
-export interface PageMetric {
+export interface PageCount {
   page: Page;
   value: number;
-  /** Past a health threshold (stale for ages). */
-  flagged: boolean;
 }
 
-export interface OverviewStats {
-  pages: number;
-  kinds: KindCount[];
-  notIndexed: number;
-  linkPairs: number;
-  bodyRefs: number;
-  relatedPairs: number;
-  relations: number;
-  withInverse: number;
-  twoSided: number;
-  oneSided: number;
-  noInverse: number;
-  unknownPredicates: number;
-  tagsDistinct: number;
-  tagUses: number;
-  tagsOnce: number;
-  commits: number;
-  firstCommit: string | null;
-  lastCommit: string | null;
-  bytes: number;
-  words: number;
-  medianBytes: number;
-  noStatus: number;
-  predicates: PredicateStat[];
-  mostLinked: PageMetric[];
-  largest: PageMetric[];
-  oversized: number;
-  untouched: PageMetric[];
-  activeLike: number;
+export interface NewPair {
+  /** The two page ids, in order: a pair has no direction. */
+  a: string;
+  b: string;
+  /** ISO date-time of the first link or relation between the two. */
+  since: string;
+  /** The typed relations between them, read from `a`; empty for a plain link. */
+  relations: string[];
 }
 
-const TOP = 10;
-const DAY_MS = 86_400_000;
-const PREDICATE_LABEL = new Map(PREDICATES.map((p) => [p.name, p.label]));
+export const TOP = 5;
+export const ACTIVE_DAYS = 30;
+export const NEW_DAYS = 7;
 
-/** Days since the frontmatter `updated`, counted as the server's stale check does: whole UTC days at model build time. */
-function daysSinceUpdated(page: Page, builtAt: number): number | null {
-  const updated = page.updated ? Date.parse(`${page.updated}T00:00:00Z`) : Number.NaN;
-  return Number.isNaN(updated) || Number.isNaN(builtAt) ? null : Math.max(0, Math.floor((builtAt - updated) / DAY_MS));
+export function vaultTotals({ model }: Derived): VaultTotals {
+  const kinds = PAGE_KINDS.map((kind) => ({ kind, count: model.pages.filter((p) => p.kind === kind).length }))
+    .filter((k) => k.count > 0)
+    .sort((a, b) => b.count - a.count);
+  return {
+    pages: model.pages.length,
+    indexed: model.pages.filter((p) => p.indexed).length,
+    links: model.links.length,
+    relations: model.relations.length,
+    bytes: model.pages.reduce((sum, p) => sum + p.bytes, 0),
+    commits: model.commits.length,
+    kinds,
+  };
 }
 
-function median(values: number[]): number {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
-}
-
-function predicateStats(derived: Derived): PredicateStat[] {
-  const byName = new Map<string, PredicateStat>();
-  for (const r of derived.model.relations) {
-    let stat = byName.get(r.predicate);
-    if (!stat) {
-      stat = {
-        name: r.predicate,
-        label: PREDICATE_LABEL.get(r.predicate) ?? r.predicate,
-        total: 0,
-        twoSided: 0,
-        oneSided: 0,
-        missingOnTarget: 0,
-        missingOnSource: 0,
-        hasInverse: r.hasInverse,
-        known: r.known,
-      };
-      byName.set(r.predicate, stat);
-    }
-    stat.total++;
-    if (!r.hasInverse) continue;
-    if (!isOneSided(r)) {
-      stat.twoSided++;
-    } else {
-      stat.oneSided++;
-      if (r.declaredOnFrom) stat.missingOnTarget++;
-      else stat.missingOnSource++;
-    }
-  }
-  return [...byName.values()].sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
-}
-
-export function computeStats(derived: Derived): OverviewStats {
-  const { model } = derived;
-  const pages = model.pages;
-
-  const kindCounts = new Map<PageKind, number>();
-  for (const p of pages) kindCounts.set(p.kind, (kindCounts.get(p.kind) ?? 0) + 1);
-  const kinds = PAGE_KINDS.flatMap((kind) => {
-    const count = kindCounts.get(kind) ?? 0;
-    return count ? [{ kind, count }] : [];
-  });
-
-  let twoSided = 0;
-  let oneSided = 0;
-  let noInverse = 0;
-  let unknownPredicates = 0;
-  for (const r of model.relations) {
-    // An unknown predicate has no inverse either, but it is a health warning, not a complete relation.
-    if (!r.known) unknownPredicates++;
-    else if (!r.hasInverse) noInverse++;
-    else if (!isOneSided(r)) twoSided++;
-    else oneSided++;
-  }
-
-  const mostLinked = pages
-    .map((page) => ({ page, value: derived.inbound.get(page.id) ?? 0, flagged: false }))
+/** Pages by distinct pages linking in; links from navigation pages do not count. */
+export function mostLinked({ model, inbound }: Derived): PageCount[] {
+  return model.pages
+    .map((page) => ({ page, value: inbound.get(page.id) ?? 0 }))
     .filter((m) => m.value > 0)
     .sort((a, b) => b.value - a.value || a.page.id.localeCompare(b.page.id))
     .slice(0, TOP);
+}
 
-  // Same scope as the health check: navigation pages are not held to the size threshold.
-  const sized = pages.filter((p) => p.kind !== 'nav');
-  const largest = sized
-    .map((page) => ({ page, value: page.bytes, flagged: page.bytes > OVERSIZED_BYTES }))
-    .sort((a, b) => b.value - a.value || a.page.id.localeCompare(b.page.id))
-    .slice(0, TOP);
+/** Pages by commits in the last 30 calendar days. Navigation pages change with every write, so they are left out. */
+export function mostActive({ model }: Derived, now = Date.now()): PageCount[] {
+  const recent = model.commits.map((c) => (calendarDaysSince(c.date, now) ?? ACTIVE_DAYS) < ACTIVE_DAYS);
+  return model.pages
+    .filter((page) => page.kind !== 'nav')
+    .map((page) => ({ page, value: page.git.commits.filter((i) => recent[i]).length, last: Date.parse(page.git.last ?? '') || 0 }))
+    .filter((m) => m.value > 0)
+    .sort((a, b) => b.value - a.value || b.last - a.last || a.page.id.localeCompare(b.page.id))
+    .slice(0, TOP)
+    .map(({ page, value }) => ({ page, value }));
+}
 
-  // Same scope as the stale check: archived pages (index: false) are exempt.
-  const activeLike = pages.filter((p) => p.indexed && p.status !== null && STALE_STATUSES.includes(p.status));
-  // The badge is the server's stale verdict and the days follow its rule (frontmatter
-  // `updated` only, no git fallback), so a row never shows more days than the badge allows.
-  const builtAt = Date.parse(model.generatedAt);
-  const aged = activeLike.flatMap((page) => {
-    const age = daysSinceUpdated(page, builtAt);
-    return age === null ? [] : [{ page, value: age, flagged: derived.healthOf.get(page.id)?.some((i) => i.check === 'stale') ?? false }];
-  });
-  const untouched = [...aged].sort((a, b) => b.value - a.value || a.page.id.localeCompare(b.page.id)).slice(0, TOP);
-
-  return {
-    pages: pages.length,
-    kinds,
-    notIndexed: pages.filter((p) => !p.indexed).length,
-    linkPairs: model.links.length,
-    bodyRefs: model.links.reduce((sum, l) => sum + l.body, 0),
-    relatedPairs: model.links.filter((l) => l.related).length,
-    relations: model.relations.length,
-    withInverse: twoSided + oneSided,
-    twoSided,
-    oneSided,
-    noInverse,
-    unknownPredicates,
-    tagsDistinct: derived.tags.length,
-    tagUses: derived.tags.reduce((sum, [, n]) => sum + n, 0),
-    tagsOnce: derived.tags.filter(([, n]) => n === 1).length,
-    commits: model.commits.length,
-    firstCommit: model.commits[0]?.date ?? null,
-    lastCommit: model.commits[model.commits.length - 1]?.date ?? null,
-    bytes: pages.reduce((sum, p) => sum + p.bytes, 0),
-    words: pages.reduce((sum, p) => sum + p.words, 0),
-    medianBytes: median(pages.map((p) => p.bytes)),
-    noStatus: pages.filter((p) => !p.status).length,
-    predicates: predicateStats(derived),
-    mostLinked,
-    largest,
-    oversized: sized.filter((p) => p.bytes > OVERSIZED_BYTES).length,
-    untouched,
-    activeLike: activeLike.length,
+/**
+ * Pairs of pages first connected in the last 7 calendar days, newest first. However many links and
+ * relations join two pages, they are one pair, as old as the oldest of them. Navigation pages
+ * link to everything, so their pairs say nothing.
+ */
+export function newPairs({ model, pageById }: Derived, now = Date.now()): NewPair[] {
+  interface Found {
+    a: string;
+    b: string;
+    since: string | null;
+    relations: Set<string>;
+  }
+  const pairs = new Map<string, Found>();
+  const see = (source: string, target: string, since: string | null): Found | null => {
+    if (source === target || pageById.get(source)?.kind === 'nav' || pageById.get(target)?.kind === 'nav') return null;
+    const [a, b] = source < target ? [source, target] : [target, source];
+    const key = `${a}\n${b}`;
+    let pair = pairs.get(key);
+    if (!pair) {
+      pair = { a, b, since: null, relations: new Set() };
+      pairs.set(key, pair);
+    }
+    if (since && (!pair.since || Date.parse(since) < Date.parse(pair.since))) pair.since = since;
+    return pair;
   };
+  for (const l of model.links) see(l.source, l.target, l.since);
+  for (const r of model.relations) {
+    const pair = see(r.from, r.to, r.since);
+    pair?.relations.add(relationFrom(pair.a, r));
+  }
+
+  return [...pairs.values()]
+    .flatMap(({ a, b, since, relations }) =>
+      since && (calendarDaysSince(since, now) ?? NEW_DAYS) < NEW_DAYS ? [{ a, b, since, relations: [...relations] }] : [],
+    )
+    .sort((x, y) => Date.parse(y.since) - Date.parse(x.since) || x.a.localeCompare(y.a) || x.b.localeCompare(y.b));
 }

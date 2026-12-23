@@ -1,299 +1,114 @@
-import { useMemo, type ReactNode } from 'react';
-import { KIND_DESCRIPTIONS, KIND_LABELS, type PageKind } from '../../../shared/model.ts';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useDerived } from '../../app/derived.ts';
-import { formatDate, formatNumber } from '../../app/format.ts';
-import { handToGraph, useStore, type EmphasisField } from '../../app/store.ts';
-import { usePalette } from '../../app/theme.ts';
-import { SeverityBadge } from '../../components/SeverityBadge.tsx';
-import { BarTable, ChartCard, HBarChart, TipBody, type BarDatum } from './BarChart.tsx';
-import { HubTables } from './HubTables.tsx';
-import { KpiRow } from './KpiRow.tsx';
-import { NowCard } from './NowCard.tsx';
-import { computeStats, type PredicateStat } from './stats.ts';
+import { formatDate, formatNumber, plural } from '../../app/format.ts';
+import { Fold } from '../../components/Fold.tsx';
+import { PageLink } from '../../components/PageLink.tsx';
+import { Digest } from './Digest.tsx';
+import { Statistics } from './Statistics.tsx';
+import { ACTIVE_DAYS, mostActive, mostLinked, NEW_DAYS, newPairs, type NewPair, type PageCount } from './stats.ts';
 import './overview.css';
 
-interface KindRow extends BarDatum {
-  kind: PageKind;
-}
+const FIRST_PAIRS = 10;
 
-interface PredicateRow extends BarDatum {
-  stat: PredicateStat;
-}
-
-const TOP_TAGS = 20;
-const EMPHASIS_HINT = 'Click to highlight on the graph';
-
-const emphasize = (field: EmphasisField, value: string): void => handToGraph({ colorBy: 'emphasis', emphasis: { field, value } });
-
-function showPredicate(stat: PredicateStat): void {
-  // A page left open would fade every edge of the predicate that does not touch it.
-  useStore.getState().select(null);
-  // When the predicate has one-sided relations, also paint them, as this chart does.
-  handToGraph({ predicate: stat.name, showRelations: true, ...(stat.oneSided > 0 ? { showAsymmetric: true } : {}) });
-}
-
-const counted = (entries: [string, number][]): BarDatum[] => entries.map(([key, value]) => ({ key, label: key, value }));
-const share = (n: number, total: number): string => (total ? `${Math.round((n / total) * 100)}%` : '—');
-
-function PredicateTip({ row }: { row: PredicateRow }) {
-  const { stat } = row;
+function Ranking({ title, note, rows, unit, empty }: { title: string; note: string; rows: PageCount[]; unit: string; empty: ReactNode }) {
   return (
-    <TipBody
-      value={stat.total}
-      unit={stat.total === 1 ? 'relation' : 'relations'}
-      label={stat.known ? stat.label : `${stat.label} (not in the schema)`}
-      hint={stat.known ? 'Click to show only this predicate on the graph' : undefined}
-    >
-      {stat.hasInverse ? (
-        <>
-          <div className="overview-tip-line">
-            <span className="overview-tip-key is-complete" aria-hidden="true" />
-            {formatNumber(stat.twoSided)} complete
-          </div>
-          {stat.oneSided > 0 && (
-            <div className="overview-tip-line">
-              <SeverityBadge severity="warning" compact />
-              {formatNumber(stat.oneSided)} one-sided
-            </div>
-          )}
-          {stat.oneSided > 0 && (
-            <div className="overview-tip-note">
-              {formatNumber(stat.missingOnTarget)} lack the inverse on the target, {formatNumber(stat.missingOnSource)} the forward name on
-              the source
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="overview-tip-note">
-          {stat.known ? 'No inverse in the schema: one declaration is complete' : 'Unknown predicate: see the Health view'}
-        </div>
-      )}
-    </TipBody>
+    <section className="view-section" aria-label={title}>
+      <div className="overview-heading">
+        <h2 className="section-title">{title}</h2>
+        <p className="section-note">{note}</p>
+      </div>
+      <div className="card overview-box">
+        {rows.length === 0 && <p className="section-note overview-empty">{empty}</p>}
+        <ol className="overview-list">
+          {rows.map((row) => (
+            <li key={row.page.id} className="overview-rank">
+              <PageLink id={row.page.id} />
+              <span className="section-note">{plural(row.value, unit)}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function Connections({ pairs }: { pairs: NewPair[] }) {
+  const [all, setAll] = useState(false);
+  const title = `New connections · ${NEW_DAYS} days`;
+  return (
+    <section className="view-section" aria-label={title}>
+      <div className="overview-heading">
+        <h2 className="section-title">{title}</h2>
+        <p className="section-note">
+          {pairs.length ? `${plural(pairs.length, 'pair')} of pages first linked · navigation pages left out` : ''}
+        </p>
+      </div>
+      <div className="card overview-box">
+        {pairs.length === 0 && <p className="section-note overview-empty">No two pages were first linked in the last {NEW_DAYS} days.</p>}
+        <ul className="overview-list">
+          {(all ? pairs : pairs.slice(0, FIRST_PAIRS)).map((pair) => (
+            <li key={`${pair.a} ${pair.b}`} className="overview-pair">
+              <span className="overview-pair-pages">
+                <PageLink id={pair.a} />
+                <span className="overview-pair-join" aria-hidden="true">
+                  —
+                </span>
+                <PageLink id={pair.b} />
+              </span>
+              <span className="section-note overview-pair-how">{pair.relations.join(', ') || 'link'}</span>
+              <span className="section-note overview-pair-date">{formatDate(pair.since)}</span>
+            </li>
+          ))}
+        </ul>
+        {pairs.length > FIRST_PAIRS && (
+          <button type="button" className="btn-link overview-all" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show all ${formatNumber(pairs.length)}`}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 
 export default function OverviewView() {
   const derived = useDerived();
-  const palette = usePalette();
-  const stats = useMemo(() => (derived ? computeStats(derived) : null), [derived]);
-
-  const kindRows = useMemo<KindRow[]>(
-    () =>
-      (stats?.kinds ?? [])
-        .map(({ kind, count }) => ({ key: kind, label: KIND_LABELS[kind], value: count, kind, dot: palette.kind[kind] }))
-        .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label)),
-    [stats, palette],
+  const lists = useMemo(
+    () => (derived ? { active: mostActive(derived), linked: mostLinked(derived), pairs: newPairs(derived) } : null),
+    [derived],
   );
-  const statusRows = useMemo(() => counted(derived?.statuses ?? []), [derived]);
-  const tagRows = useMemo(() => counted((derived?.tags ?? []).slice(0, TOP_TAGS)), [derived]);
-  const predicateRows = useMemo<PredicateRow[]>(
-    () =>
-      (stats?.predicates ?? []).map((stat) => ({
-        key: stat.name,
-        label: stat.label,
-        value: stat.total,
-        // A predicate outside the schema is flagged whole, as Health does.
-        flagged: stat.known ? stat.oneSided : stat.total,
-        stat,
-      })),
-    [stats],
-  );
-
-  if (!derived || !stats) return null;
-  const { model } = derived;
-  const pages = stats.pages;
-
-  const pagesTip =
-    (field: string) =>
-    (row: BarDatum): ReactNode => (
-      <TipBody value={row.value} unit={row.value === 1 ? 'page' : 'pages'} label={`${field}: ${row.label}`} hint={EMPHASIS_HINT}>
-        <div className="overview-tip-note">{share(row.value, pages)} of all pages</div>
-      </TipBody>
-    );
+  if (!derived || !lists) return null;
+  const { hot } = derived.model;
 
   return (
-    <div className="overview">
-      <div className="overview-inner">
-        <header className="overview-header">
-          <h1 className="overview-title">{model.vault.name}</h1>
-          <p className="overview-meta">
-            The vault at a glance
-            {model.vault.branch ? ` · ${model.vault.branch}` : ''}
-            {model.vault.head ? ` @ ${model.vault.head}` : ''} · model built {formatDate(model.generatedAt)} in{' '}
-            {formatNumber(model.buildMs)} ms
-          </p>
+    <div className="view-scroll">
+      <div className="view-page">
+        <header className="view-head">
+          <h1 className="view-title">Overview</h1>
+          {hot && (
+            <PageLink id={hot.id} showKind={false}>
+              <span className="section-note">Open hot.md</span>
+            </PageLink>
+          )}
         </header>
 
-        <KpiRow stats={stats} hot={model.hot} />
+        {hot ? <Digest hot={hot} /> : <p className="section-note">This vault has no hot.md, so there are no open threads to show.</p>}
 
-        <section className="overview-section" aria-labelledby="overview-now">
-          <h2 id="overview-now" className="overview-section-title">
-            Now
-          </h2>
-          <NowCard hot={model.hot} />
-        </section>
-
-        <section className="overview-section" aria-labelledby="overview-composition">
-          <h2 id="overview-composition" className="overview-section-title">
-            Composition
-          </h2>
-          <div className="overview-grid overview-grid-2">
-            <ChartCard
-              title="Pages by kind"
-              subtitle="Folder and frontmatter type; the dot is the kind's color on the graph"
-              chart={
-                <HBarChart
-                  rows={kindRows}
-                  fill={palette.accent}
-                  ariaLabel="Pages by kind"
-                  tooltip={(row) => (
-                    <TipBody value={row.value} unit={row.value === 1 ? 'page' : 'pages'} label={row.label}>
-                      <div className="overview-tip-note">
-                        {share(row.value, pages)} of all pages · {KIND_DESCRIPTIONS[row.kind]}
-                      </div>
-                    </TipBody>
-                  )}
-                />
-              }
-              table={
-                <BarTable
-                  rows={kindRows}
-                  labelHeader="Kind"
-                  valueHeader="Pages"
-                  columns={[{ header: 'Share', cell: (r) => share(r.value, pages) }]}
-                />
-              }
-            />
-            <ChartCard
-              title="Pages by status"
-              subtitle={stats.noStatus ? `${formatNumber(stats.noStatus)} of ${formatNumber(pages)} pages have no status` : undefined}
-              chart={
-                statusRows.length ? (
-                  <HBarChart
-                    rows={statusRows}
-                    fill={palette.accent}
-                    ariaLabel="Pages by status"
-                    tooltip={pagesTip('status')}
-                    onPick={(r) => emphasize('status', r.key)}
-                  />
-                ) : (
-                  <p className="overview-empty">No page sets a status.</p>
-                )
-              }
-              table={
-                <BarTable
-                  rows={statusRows}
-                  labelHeader="Status"
-                  valueHeader="Pages"
-                  onPick={(r) => emphasize('status', r.key)}
-                  pickTitle={EMPHASIS_HINT}
-                />
-              }
-            />
-          </div>
-        </section>
-
-        <div className="overview-grid overview-grid-2 overview-split">
-          <section className="overview-section" aria-labelledby="overview-tags">
-            <h2 id="overview-tags" className="overview-section-title">
-              Tags
-            </h2>
-            <ChartCard
-              title={`Top ${Math.min(TOP_TAGS, derived.tags.length)} tags`}
-              subtitle={`Of ${formatNumber(stats.tagsDistinct)} distinct tags · ${formatNumber(stats.tagsOnce)} are used on one page only`}
-              chart={
-                tagRows.length ? (
-                  <HBarChart
-                    rows={tagRows}
-                    fill={palette.accent}
-                    ariaLabel="Top tags by pages"
-                    tooltip={pagesTip('tag')}
-                    onPick={(r) => emphasize('tag', r.key)}
-                  />
-                ) : (
-                  <p className="overview-empty">No page has tags.</p>
-                )
-              }
-              table={
-                <BarTable
-                  rows={tagRows}
-                  labelHeader="Tag"
-                  valueHeader="Pages"
-                  onPick={(r) => emphasize('tag', r.key)}
-                  pickTitle={EMPHASIS_HINT}
-                />
-              }
-            />
-          </section>
-          <section className="overview-section" aria-labelledby="overview-relations">
-            <h2 id="overview-relations" className="overview-section-title">
-              Typed relations
-            </h2>
-            <ChartCard
-              title="By predicate"
-              subtitle={`${formatNumber(stats.relations)} relations · ${formatNumber(stats.noInverse)} use a predicate without inverse, complete with one declaration${stats.unknownPredicates ? ` · ${formatNumber(stats.unknownPredicates)} use a predicate outside the schema` : ''}`}
-              legend={
-                predicateRows.length > 0 && (
-                  <ul className="overview-legend" aria-label="Legend">
-                    <li>
-                      <span className="overview-swatch" style={{ background: palette.typedEdge }} aria-hidden="true" />
-                      Complete: on both pages, or no inverse needed
-                    </li>
-                    <li>
-                      <span className="overview-swatch" style={{ background: palette.status.warning }} aria-hidden="true" />
-                      <SeverityBadge severity="warning" compact />
-                      One-sided: the inverse is missing
-                    </li>
-                    {stats.unknownPredicates > 0 && (
-                      <li>
-                        <span className="overview-swatch" style={{ background: palette.status.warning }} aria-hidden="true" />
-                        <SeverityBadge severity="warning" compact />
-                        Outside the schema: see the Health view
-                      </li>
-                    )}
-                  </ul>
-                )
-              }
-              chart={
-                predicateRows.length ? (
-                  <HBarChart
-                    rows={predicateRows}
-                    fill={palette.typedEdge}
-                    ariaLabel="Typed relations by predicate, one-sided share and predicates outside the schema in the warning color"
-                    tooltip={(row) => <PredicateTip row={row} />}
-                    onPick={(row) => {
-                      if (row.stat.known) showPredicate(row.stat);
-                    }}
-                  />
-                ) : (
-                  <p className="overview-empty">No typed relations yet.</p>
-                )
-              }
-              table={
-                <BarTable
-                  rows={predicateRows}
-                  labelHeader="Predicate"
-                  valueHeader="Relations"
-                  columns={[
-                    { header: 'Complete', cell: (r) => (r.stat.hasInverse ? formatNumber(r.stat.twoSided) : '—') },
-                    { header: 'One-sided', cell: (r) => (r.stat.hasInverse ? formatNumber(r.stat.oneSided) : '—') },
-                  ]}
-                  onPick={(row) => {
-                    if (row.stat.known) showPredicate(row.stat);
-                  }}
-                  pickTitle="Show only this predicate on the graph"
-                />
-              }
-            />
-          </section>
+        <div className="overview-pairs-of-lists">
+          <Ranking
+            title={`Most active · ${ACTIVE_DAYS} days`}
+            note="Commits per page"
+            rows={lists.active}
+            unit="commit"
+            empty={`No page changed in the last ${ACTIVE_DAYS} days.`}
+          />
+          <Ranking title="Most linked" note="Pages linking in" rows={lists.linked} unit="page" empty="No page is linked yet." />
         </div>
 
-        <section className="overview-section" aria-labelledby="overview-hubs">
-          <h2 id="overview-hubs" className="overview-section-title">
-            Hubs and outliers
-          </h2>
-          <HubTables stats={stats} />
-        </section>
+        <Connections pairs={lists.pairs} />
+
+        <Fold title="Vault statistics" note="Totals and pages by kind, tag and status">
+          <Statistics />
+        </Fold>
       </div>
     </div>
   );

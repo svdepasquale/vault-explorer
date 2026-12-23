@@ -23,23 +23,18 @@ export function SymmetryCard({ relations, onPick }: { relations: readonly Relati
   const total = rows.reduce((n, r) => n + r.total, 0);
 
   return (
-    <section className="health-panel card" aria-labelledby="health-sym-title">
-      <div className="health-panel-header">
-        <h2 id="health-sym-title" className="health-section-title">
-          Relation symmetry
-        </h2>
-        <ul className="health-legend" aria-label="Legend">
-          <li>
-            <span className="health-swatch health-one-sided" aria-hidden="true" />
-            <SeverityBadge severity="warning" compact />
-            One-sided
-          </li>
-          <li>
-            <span className="health-swatch health-both" aria-hidden="true" />
-            Complete
-          </li>
-        </ul>
-      </div>
+    <div className="card health-box health-symmetry">
+      <ul className="health-legend" aria-label="Legend">
+        <li>
+          <span className="health-swatch health-one-sided" aria-hidden="true" />
+          <SeverityBadge severity="warning" compact />
+          One-sided
+        </li>
+        <li>
+          <span className="health-swatch health-both" aria-hidden="true" />
+          Complete
+        </li>
+      </ul>
       <p className="health-note">
         {formatNumber(flagged)} of {formatNumber(total)} relations whose predicate has an inverse miss a declaration the schema wants.
       </p>
@@ -84,7 +79,7 @@ export function SymmetryCard({ relations, onPick }: { relations: readonly Relati
         </tbody>
       </table>
       {(oneWay.length > 0 || unknown > 0) && (
-        <p className="health-note health-muted">
+        <p className="health-note">
           {oneWay.length > 0 && (
             <>
               No inverse in the schema, so one side is enough:{' '}
@@ -100,6 +95,6 @@ export function SymmetryCard({ relations, onPick }: { relations: readonly Relati
           {unknown > 0 && ` ${formatNumber(unknown)} with a predicate outside the schema.`}
         </p>
       )}
-    </section>
+    </div>
   );
 }
