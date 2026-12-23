@@ -17,7 +17,7 @@ function num(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function pageIdOf(path: string): string | null {
+export function pageIdOf(path: string): string | null {
   const m = /^wiki\/(.+)\.md$/i.exec(path.replace(/\\/g, '/'));
   return m?.[1] ?? null;
 }
@@ -77,6 +77,7 @@ export async function runRecall(vault: string, query: string, top: number): Prom
             chunkId: typeof c['chunk_id'] === 'string' ? c['chunk_id'] : null,
             score: num(c['rerank_score']),
             bm25: num(c['bm25_score']),
+            line: num(c['line']),
             snippet: typeof c['text'] === 'string' ? c['text'] : typeof c['snippet'] === 'string' ? c['snippet'] : '',
           };
         });

@@ -1,4 +1,4 @@
-import type { ApiError, PageContentResponse, RecallResponse, StatusResponse, VaultModel } from '../../shared/model.ts';
+import type { ApiError, PageContentResponse, RecallResponse, RecallUsage, StatusResponse, VaultModel } from '../../shared/model.ts';
 
 export class ApiFailure extends Error {
   code: string | undefined;
@@ -40,6 +40,7 @@ export const api = {
   selectVault: (path: string) => post<StatusResponse>('/api/vault', { path }),
   pickVault: () => post<{ cancelled: boolean; status: StatusResponse }>('/api/vault/pick', {}),
   recall: (query: string, top = 8) => post<RecallResponse>('/api/recall', { query, top }),
+  recallUsage: () => request<RecallUsage | null>('/api/recall-usage'),
   open: (id: string, reveal = false) => post<{ ok: true }>('/api/open', { id, reveal }),
 };
 

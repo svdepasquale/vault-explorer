@@ -4,7 +4,7 @@ import { readStrategy } from '../../src/web/views/recall/reading.ts';
 
 // Strategy strings as retrieve.py reports them, with the synthetic fixture's scores.
 function candidate(score: number, bm25: number): RecallCandidate {
-  return { pageId: 'entities/alpha', path: 'wiki/entities/alpha.md', chunkId: 'alpha#1', score, bm25, snippet: 'alpha' };
+  return { pageId: 'entities/alpha', path: 'wiki/entities/alpha.md', chunkId: 'alpha#1', score, bm25, line: 1, snippet: 'alpha' };
 }
 
 describe('recall strategy reading', () => {

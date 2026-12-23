@@ -8,6 +8,7 @@ import type { ApiError, PageContentResponse, StatusResponse } from '../shared/mo
 import { pickFolder, pickerSupported } from './picker.ts';
 import { RecallError, runRecall } from './recall.ts';
 import type { VaultService } from './service.ts';
+import { readRecallUsage } from './usage.ts';
 
 export interface HandlerOptions {
   service: VaultService;
@@ -135,6 +136,10 @@ export function createHandler(options: HandlerOptions): (req: IncomingMessage, r
           return fail(res, 404, `${page.path} is gone`, 'not-found');
         }
       }
+
+      case 'GET /api/recall-usage':
+        // Not part of the model: the log grows with every prompt, and each one would rebuild it.
+        return send(res, 200, service.vault ? await readRecallUsage(service.vault) : null);
 
       case 'GET /api/events': {
         res.writeHead(200, {

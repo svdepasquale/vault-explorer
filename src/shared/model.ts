@@ -299,6 +299,8 @@ export interface RecallCandidate {
   chunkId: string | null;
   score: number | null;
   bm25: number | null;
+  /** A line of the page's file inside the chunk, when the script can tell. */
+  line: number | null;
   snippet: string;
 }
 
@@ -307,6 +309,18 @@ export interface RecallResponse {
   strategy: string | null;
   elapsedMs: number;
   candidates: RecallCandidate[];
+}
+
+/** How often the automatic recall hook pointed Claude to each page, on this machine. */
+export interface RecallUsage {
+  /** Local date-time of the first prompt counted: the log may be younger than `days`. */
+  since: string | null;
+  /** Length of the window counted, in days. */
+  days: number;
+  /** Prompts that got at least one pointer. */
+  prompts: number;
+  /** Page id → prompts that pointed to it. */
+  pages: Record<string, number>;
 }
 
 export interface ApiError {

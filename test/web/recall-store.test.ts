@@ -8,6 +8,7 @@ const candidate = (n: number): RecallCandidate => ({
   chunkId: `c-${n}`,
   score: 1 / n,
   bm25: n,
+  line: n,
   snippet: `Chunk ${n}.`,
 });
 
