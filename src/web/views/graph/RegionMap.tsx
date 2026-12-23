@@ -17,7 +17,6 @@ import {
   linksOf,
   type MapContext,
   MAX_SCALE,
-  NAMES_AT,
   type PageLinkOnMap,
   plainText,
   regionWith,
@@ -428,12 +427,13 @@ export default function RegionMap({ graph, map, ctx, insets, cards, compact, onR
   }, [region, tied, graph, ctx, visible]);
 
   const levelRef = useRef<Level>('vault');
-  const level = levelAt(view?.k ?? 1, levelRef.current);
+  const whole = useMemo(() => (size ? fitting(map.bounds, size, insets, MAX_SCALE).k : 0), [map, size, insets]);
+  const level = levelAt(view?.k ?? 1, levelRef.current, whole);
   useLayoutEffect(() => {
     levelRef.current = level;
   });
   // A region too large to be framed at the scale of its names has them all the same.
-  const framed = region && !tied && aim?.pages && (view?.k ?? 1) < NAMES_AT ? region.id : null;
+  const framed = region && !tied && aim?.pages && level === 'vault' ? region.id : null;
 
   const marksOf = useCallback(
     (id: string) => ({

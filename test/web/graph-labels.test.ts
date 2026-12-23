@@ -12,6 +12,7 @@ import {
   placeLabels,
   splitDate,
 } from '../../src/web/views/graph/labels.ts';
+import { levelAt } from '../../src/web/views/graph/map-look.ts';
 
 /** Ten pixels a letter. */
 const measure = (text: string): number => 10 * text.length;
@@ -127,6 +128,15 @@ describe('a label that would say the same as another', () => {
     const title = (x: number) => ({ key: 'region 1', spots: () => [{ x, y: 0, w: 50, h: 20 }] });
     expect([...placeLabels([title(0), page], [], frame).keys()]).toEqual(['region 1']);
     expect([...placeLabels([title(500), page], [], frame).keys()]).toEqual(['entities/shed']);
+  });
+});
+
+describe('what the map writes at a scale', () => {
+  it('is the regions while the map is seen whole, however large the window', () => {
+    expect([levelAt(1.1, 'vault', 1.1), levelAt(1.7, 'vault', 1.1), levelAt(5, 'vault', 1.1)]).toEqual(['vault', 'region', 'page']);
+    expect([levelAt(1.8, 'vault', 1.8), levelAt(2.7, 'vault', 1.8), levelAt(1.8, 'region', 1.8)]).toEqual(['vault', 'region', 'vault']);
+    // A few pages, each with a cell as wide as a name.
+    expect(levelAt(4, 'vault', 4)).toBe('region');
   });
 });
 

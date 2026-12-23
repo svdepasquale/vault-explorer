@@ -82,15 +82,22 @@ export function linksOf(id: string, graph: VaultGraph, ctx: MapContext): PageLin
 
 /** The levels of the map: names of regions, names of pages, pages to read. */
 export type Level = 'vault' | 'region' | 'page';
-export const NAMES_AT = 1.6;
+const NAMES_AT = 1.6;
+const NAMES_BY = 3.2;
 const READ_AT = 4.25;
 export const MAX_SCALE = 8;
 /** A level is left a little below the scale it is entered at, or it flickers there. */
 const SLACK = 0.05;
 
-export function levelAt(scale: number, before: Level): Level {
+/**
+ * What is written at a scale. In a large window the whole map is already larger than the scale of
+ * the pages' names: seen whole, at the scale `whole`, it still says its regions, and the pages come
+ * a step closer. A map of a few pages is so large that there is room for their names from the start.
+ */
+export function levelAt(scale: number, before: Level, whole = 0): Level {
   if (scale >= READ_AT - (before === 'page' ? SLACK : 0)) return 'page';
-  return scale >= NAMES_AT - (before === 'vault' ? 0 : SLACK) ? 'region' : 'vault';
+  const names = Math.max(NAMES_AT, Math.min(1.1 * whole, NAMES_BY));
+  return scale >= names - (before === 'vault' ? 0 : SLACK) ? 'region' : 'vault';
 }
 
 /** A region by one of its pages: regions are numbered anew on every map, their hub stays. */
