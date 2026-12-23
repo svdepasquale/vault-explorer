@@ -42,8 +42,8 @@ function Thresholds() {
         </li>
         <li>
           <strong>{HEALTH_CHECKS.orphan.label}</strong>: no body link, <code>related:</code> entry or typed relation reaches the page except
-          from navigation pages ({KIND_DESCRIPTIONS.nav.replace(/^Indexes and caches: /, '')}). Navigation pages, folds (log rollups,
-          reached through folds/_index by design) and archived pages (<code>index: false</code>) are never flagged.
+          from navigation pages ({KIND_DESCRIPTIONS.nav.replace(/^Indexes and caches: /, '')}), folds (log rollups) and archived pages (
+          <code>index: false</code>). Pages of these three groups are never flagged themselves.
         </li>
         <li>
           <strong>{HEALTH_CHECKS['relation-asymmetric'].label}</strong>: between two entity or source pages, a predicate with an inverse

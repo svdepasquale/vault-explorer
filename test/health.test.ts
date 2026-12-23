@@ -100,20 +100,37 @@ describe('computeHealth — orphans', () => {
     makePage('entities/app', { type: 'entity' }),
     makePage('entities/host', { type: 'entity' }),
     makePage('entities/archived', { type: 'entity', indexed: false }),
+    makePage('entities/rolled-up'),
+    makePage('entities/once-cited'),
+    makePage('entities/once-hosted', { type: 'entity' }),
+    makePage('entities/once-needed', { type: 'entity' }),
     makePage('folds/fold-1'),
   ];
   const links = [
     link('index', 'entities/lonely'),
     link('entities/_index', 'entities/lonely'),
     link('entities/spoke', 'entities/hub'),
-    link('folds/fold-1', 'entities/spoke'),
+    link('entities/hub', 'entities/spoke'),
+    link('folds/fold-1', 'entities/rolled-up'),
+    link('entities/archived', 'entities/once-cited'),
   ];
-  const relations = [relation('entities/app', 'hosted_on', 'entities/host', 'from')];
+  const relations = [
+    relation('entities/app', 'hosted_on', 'entities/host', 'from'),
+    relation('entities/archived', 'depends_on', 'entities/once-needed', 'from'),
+    relation('entities/once-hosted', 'hosted_on', 'entities/archived', 'to'),
+  ];
   const orphans = only(health({ pages, links, relations }), 'orphan');
 
-  it('flags indexed pages reached only from navigation pages, or not at all', () => {
-    expect(orphans.map((i) => i.page)).toEqual(['entities/app', 'entities/lonely']);
-    expect(orphans[0]).toMatchObject({ severity: 'warning', message: 'Only navigation pages link here' });
+  it('flags indexed pages reached only from indexes, rollups or archived pages, or not at all', () => {
+    expect(orphans.map((i) => i.page)).toEqual([
+      'entities/app',
+      'entities/lonely',
+      'entities/once-cited',
+      'entities/once-hosted',
+      'entities/once-needed',
+      'entities/rolled-up',
+    ]);
+    expect(orphans[0]).toMatchObject({ severity: 'warning', message: 'Only indexes, log rollups or archived pages link here' });
   });
 
   it('never flags navigation pages, folds or unindexed pages', () => {
@@ -121,7 +138,7 @@ describe('computeHealth — orphans', () => {
     for (const id of ['index', 'hot', 'entities/_index', 'folds/fold-1', 'entities/archived']) expect(flagged.has(id)).toBe(false);
   });
 
-  it('counts links from folds, and a relation reaches the page it is declared towards', () => {
+  it('counts a link between content pages, and a relation reaches the page it is declared towards', () => {
     const flagged = new Set(orphans.map((i) => i.page));
     expect(flagged.has('entities/spoke')).toBe(false);
     expect(flagged.has('entities/hub')).toBe(false);

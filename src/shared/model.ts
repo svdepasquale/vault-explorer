@@ -204,7 +204,7 @@ export const HEALTH_CHECKS = {
   },
   'relation-unknown-predicate': { label: 'Unknown predicate', description: 'The relations block uses a predicate outside the schema.' },
   'related-deprecated': { label: 'related: on entity/source', description: 'Entity and source pages use typed relations:, not related:.' },
-  orphan: { label: 'Orphan', description: 'No page links here except navigation pages.' },
+  orphan: { label: 'Orphan', description: 'No page links here except indexes, log rollups and archived pages.' },
   stale: { label: 'Stale', description: 'An active-like status with no update for a long time (archived pages exempt).' },
   oversized: { label: 'Oversized', description: 'Large page; atomic notes split when they cover two concepts.' },
   'hot-budget': { label: 'hot.md budget', description: 'hot.md is injected at every SessionStart and has a byte budget.' },

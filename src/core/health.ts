@@ -138,20 +138,24 @@ export function computeHealth(input: HealthInput): HealthIssue[] {
     }
   }
 
-  // Orphans: nothing but navigation pages points here (links or relations, either side).
+  // Orphans: only indexes, log rollups or archived pages point here (links or relations, either side).
+  // None of the three is a way in for a reader: a rollup lists whatever its days touched.
+  const leadsIn = (id: string): boolean => {
+    const page = byId.get(id);
+    return page !== undefined && page.kind !== 'nav' && page.kind !== 'fold' && page.indexed;
+  };
   const reached = new Set<string>();
   for (const l of links) {
-    const src = byId.get(l.source);
-    if (src && src.kind !== 'nav') reached.add(l.target);
+    if (leadsIn(l.source)) reached.add(l.target);
   }
   for (const r of relations) {
-    if (r.declaredOnFrom) reached.add(r.to);
-    if (r.declaredOnTo) reached.add(r.from);
+    if (r.declaredOnFrom && leadsIn(r.from)) reached.add(r.to);
+    if (r.declaredOnTo && leadsIn(r.to)) reached.add(r.from);
   }
   for (const page of pages) {
     // Folds are log rollups, reachable through folds/_index by design.
     if (page.kind === 'nav' || page.kind === 'fold' || !page.indexed || reached.has(page.id)) continue;
-    issues.push({ check: 'orphan', severity: 'warning', page: page.id, message: 'Only navigation pages link here' });
+    issues.push({ check: 'orphan', severity: 'warning', page: page.id, message: 'Only indexes, log rollups or archived pages link here' });
   }
 
   for (const page of pages) {
