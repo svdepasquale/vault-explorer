@@ -50,6 +50,8 @@ export interface RegionMap {
 
 /** Groups below this size join the group they are most tied to. */
 const MIN_REGION = 4;
+/** Pages this close to the strongest of their region are level with it: the whole vault decides between them. */
+const LEVEL = 0.95;
 /** Distance between neighbouring pages, in map units. */
 const STEP = 40;
 
@@ -59,9 +61,9 @@ function onMap(derived: Derived, id: string): boolean {
   return page !== undefined && page.indexed && page.kind !== 'nav' && page.kind !== 'fold';
 }
 
-const DATED = /^\d{4}-\d{2}-\d{2}/;
+const isDated = (id: string): boolean => /^\d{4}-\d{2}-\d{2}/.test(shortLabel(id));
 
-/** The page groups, largest first; a page without links to any of them is in none. */
+/** The page groups, largest first, each with its most connected pages first; a page without links to any of them is in none. */
 export function groupPages(graph: VaultGraph, derived: Derived): string[][] {
   const g = new Graph<Record<string, never>, { weight: number }>({ type: 'undirected' });
   // Sorted, and with a seeded generator: the same links always give the same regions.
@@ -97,6 +99,7 @@ export function groupPages(graph: VaultGraph, derived: Derived): string[][] {
     if (!merged) break;
   }
 
+  const everyone = new Set(g.nodes());
   const degreeIn = (id: string, members: Set<string>): number => {
     let sum = 0;
     g.forEachEdge(id, (_e, attrs, s, t) => {
@@ -107,20 +110,27 @@ export function groupPages(graph: VaultGraph, derived: Derived): string[][] {
   return [...groups.values()]
     .map((members) => {
       const strength = new Map([...members].map((id) => [id, degreeIn(id, members)]));
-      return [...members].sort((a, b) => (strength.get(b) ?? 0) - (strength.get(a) ?? 0) || a.localeCompare(b));
+      const pages = [...members].sort((a, b) => (strength.get(b) ?? 0) - (strength.get(a) ?? 0) || a.localeCompare(b));
+      // The first lasting page names the region. Between level ones a hair decides, and the name
+      // could be the lesser-known page's: the one with more links in the whole vault goes first.
+      const first = pages.indexOf(hubOf(pages));
+      const level = pages
+        .slice(first)
+        .filter((id) => !isDated(id) && (strength.get(id) ?? 0) >= LEVEL * (strength.get(pages[first] ?? '') ?? 0));
+      const lead = level.reduce((best, id) => (degreeIn(id, everyone) > degreeIn(best, everyone) ? id : best), pages[first] ?? '');
+      return [...pages.slice(0, first), lead, ...pages.slice(first).filter((id) => id !== lead)];
     })
     .sort((a, b) => b.length - a.length || (a[0] ?? '').localeCompare(b[0] ?? ''));
 }
 
 /** A region is called after its most connected page, a lasting one rather than a dated report. */
 export function hubOf(pages: string[]): string {
-  return pages.find((id) => !DATED.test(shortLabel(id))) ?? pages[0] ?? '';
+  return pages.find((id) => !isDated(id)) ?? pages[0] ?? '';
 }
 
 /** The pages that say what a region is about: its most connected ones, dated reports last. */
 export function representatives(region: Region, count: number): string[] {
-  const dated = (id: string): number => (DATED.test(shortLabel(id)) ? 1 : 0);
-  return [...region.pages].sort((a, b) => dated(a) - dated(b)).slice(0, count);
+  return [...region.pages].sort((a, b) => Number(isDated(a)) - Number(isDated(b))).slice(0, count);
 }
 
 interface Disc extends SimulationNodeDatum {

@@ -88,6 +88,24 @@ describe('regions', () => {
     const dated = { ...region, pages: ['meta/2026-01-02-review', ...region.pages] };
     expect(representatives(dated, 2)).toEqual(region.pages.slice(0, 2));
   });
+
+  it('names a region after the better known of two pages that are level inside it', () => {
+    // Both hubs reach the same six pages, one with a hair more; only the other is linked from outside.
+    const around = Array.from({ length: 6 }, (_v, i) => webPage(`entities/shelf-${i}`));
+    const hubs = [webPage('entities/drawer'), webPage('entities/pantry')];
+    const inside = around.flatMap((p) => hubs.map((h) => link(h.id, p.id, null, { body: 3 })));
+    const hair = link('entities/drawer', 'entities/shelf-0', null, { body: 4 });
+    const both = [...inside.filter((l) => !(l.source === hair.source && l.target === hair.target)), hair];
+    const named = (extra: Link[]): (string | undefined)[] =>
+      mapOf([...pages, ...around, ...hubs], [...links, ...both, ...extra])
+        .regions.filter((r) => r.pages.includes('entities/drawer'))
+        .map((r) => r.name);
+    expect(named([])).toEqual(['drawer']);
+    expect(named([link('entities/garden-5', 'entities/pantry', null)])).toEqual(['pantry']);
+    // Better known, but not level inside: the region keeps its own hub.
+    hair.body = 6;
+    expect(named([link('entities/garden-5', 'entities/pantry', null)])).toEqual(['drawer']);
+  });
 });
 
 describe('cells', () => {
