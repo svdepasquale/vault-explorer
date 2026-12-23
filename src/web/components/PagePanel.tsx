@@ -67,22 +67,6 @@ function Details({ page, derived }: { page: Page; derived: Derived }) {
           <dd>{page.status ?? '—'}</dd>
         </div>
         <div>
-          <dt>Domain</dt>
-          <dd>
-            {page.domain ? (
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => handToGraph({ colorBy: 'emphasis', emphasis: { field: 'domain', value: page.domain } })}
-              >
-                {page.domain}
-              </button>
-            ) : (
-              '—'
-            )}
-          </dd>
-        </div>
-        <div>
           <dt>Commits</dt>
           <dd>{formatNumber(page.git.commits.length)}</dd>
         </div>

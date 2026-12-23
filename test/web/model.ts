@@ -15,7 +15,6 @@ export function webPage(id: string, overrides: Partial<Page> = {}): Page {
     type: 'entity',
     kind: 'entity',
     status: null,
-    domain: null,
     tags: [],
     created: null,
     updated: null,

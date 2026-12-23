@@ -36,7 +36,6 @@ export function GraphTooltip({ tooltip, derived, graph }: { tooltip: TooltipStat
         <div className="graph-tooltip-kicker">
           {KIND_LABELS[page.kind]}
           {page.status ? ` · ${page.status}` : ''}
-          {page.domain ? ` · ${page.domain}` : ''}
         </div>
         <div className="graph-tooltip-title">{page.title}</div>
         {page.description && <div className="graph-tooltip-desc">{page.description}</div>}

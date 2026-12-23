@@ -15,7 +15,8 @@ export const isViewId = (v: string): v is ViewId => VIEWS.some((x) => x.id === v
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ColorMode = 'kind' | 'freshness' | 'emphasis';
-export type EmphasisField = 'domain' | 'tag' | 'status';
+export const EMPHASIS_FIELDS = ['tag', 'status'] as const;
+export type EmphasisField = (typeof EMPHASIS_FIELDS)[number];
 
 export interface GraphSettings {
   /** 2D graph (sigma), 3D force graph (three.js), or the map: pages grouped by their links into regions. */
@@ -102,7 +103,7 @@ export const DEFAULT_GRAPH: GraphSettings = {
   look: 'classic',
   labels: 'hover',
   colorBy: 'kind',
-  emphasis: { field: 'domain', value: null },
+  emphasis: { field: 'tag', value: null },
   showBodyLinks: true,
   showRelations: true,
   showArchived: true,
@@ -111,6 +112,12 @@ export const DEFAULT_GRAPH: GraphSettings = {
   predicate: null,
   focusDepth: 0,
 };
+
+/** The saved graph settings; a highlight field that no longer exists falls back to the default one. */
+export function readGraph(): GraphSettings {
+  const graph = readLocal(GRAPH_KEY, DEFAULT_GRAPH);
+  return EMPHASIS_FIELDS.includes(graph.emphasis?.field) ? graph : { ...graph, emphasis: DEFAULT_GRAPH.emphasis };
+}
 
 function readTheme(): ThemePreference {
   try {
@@ -131,7 +138,7 @@ export const useStore = create<AppState>((set, get) => ({
   view: 'graph',
   selected: null,
   theme: readTheme(),
-  graph: readLocal(GRAPH_KEY, DEFAULT_GRAPH),
+  graph: readGraph(),
   highlight: null,
   timeCursor: null,
   pickerOpen: false,

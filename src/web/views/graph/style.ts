@@ -50,7 +50,6 @@ export function newbornWindow(range: [number, number] | null): number {
 export function matchesEmphasis(page: Page, settings: GraphSettings): boolean {
   const { field, value } = settings.emphasis;
   if (!value) return false;
-  if (field === 'domain') return page.domain === value;
   if (field === 'status') return page.status === value;
   return page.tags.includes(value);
 }
@@ -144,7 +143,7 @@ export function computeVisible(
 
 /**
  * The page whose neighbourhood stands out: the hovered one, else the selected one. A highlighted
- * domain, tag or status takes the place of the selection on the whole graph, or an open page
+ * tag or status takes the place of the selection on the whole graph, or an open page
  * would gray out the pages the highlight is about.
  */
 export function focusOf(ctx: Pick<StyleContext, 'hovered' | 'selected' | 'settings' | 'visible'>): string | null {

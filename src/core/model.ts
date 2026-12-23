@@ -120,7 +120,6 @@ export async function buildVaultModel(root: string, options: BuildOptions = {}):
         type,
         kind: pageKind(id, folder, type),
         status: asString(data['status']),
-        domain: asString(data['domain']),
         tags: asStringList(data['tags']),
         created: normalizeDate(data['created']),
         updated: normalizeDate(data['updated']),

@@ -87,7 +87,6 @@ export interface Page {
   type: string | null;
   kind: PageKind;
   status: string | null;
-  domain: string | null;
   tags: string[];
   /** `YYYY-MM-DD` from frontmatter: the vault's authoritative dates. */
   created: string | null;

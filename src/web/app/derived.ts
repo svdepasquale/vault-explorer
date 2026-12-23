@@ -24,7 +24,6 @@ export interface Derived {
   /** First and last instant of the vault's history (epoch ms), for time scales. */
   timeRange: [number, number] | null;
   tags: [string, number][];
-  domains: [string, number][];
   statuses: [string, number][];
 }
 
@@ -107,7 +106,6 @@ export function derive(model: VaultModel): Derived {
     },
     timeRange: timeRangeOf(model),
     tags: counted(model.pages.flatMap((p) => p.tags)),
-    domains: counted(model.pages.flatMap((p) => (p.domain ? [p.domain] : []))),
     statuses: counted(model.pages.flatMap((p) => (p.status ? [p.status] : []))),
   };
   cache = { model, derived };

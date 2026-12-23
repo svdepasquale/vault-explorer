@@ -20,7 +20,6 @@ export function makePage(id: string, overrides: Partial<Page> = {}): Page {
     type,
     kind: pageKind(id, folder, type),
     status: null,
-    domain: null,
     tags: ['fixture'],
     created: null,
     updated: null,

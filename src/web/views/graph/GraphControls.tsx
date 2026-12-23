@@ -7,7 +7,7 @@ import { useStore, type ColorMode, type EmphasisField, type GraphSettings } from
 const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [
   { id: 'kind', label: 'Kind', hint: 'Color by page kind' },
   { id: 'freshness', label: 'Freshness', hint: 'Days since the last update' },
-  { id: 'emphasis', label: 'Highlight', hint: 'Highlight one domain, tag or status' },
+  { id: 'emphasis', label: 'Highlight', hint: 'Highlight one tag or status' },
 ];
 
 const VIEW_MODES: { id: '2d' | 'map' | '3d' | 'galaxy'; label: string; hint: string; patch: Partial<GraphSettings> }[] = [
@@ -23,7 +23,6 @@ const VIEW_MODES: { id: '2d' | 'map' | '3d' | 'galaxy'; label: string; hint: str
 ];
 
 const FIELDS: { id: EmphasisField; label: string }[] = [
-  { id: 'domain', label: 'Domain' },
   { id: 'tag', label: 'Tag' },
   { id: 'status', label: 'Status' },
 ];
@@ -46,8 +45,7 @@ export function GraphControls({
   const [collapsed, setCollapsed] = useState(false);
   if (!derived) return null;
 
-  const values =
-    settings.emphasis.field === 'domain' ? derived.domains : settings.emphasis.field === 'status' ? derived.statuses : derived.tags;
+  const values = settings.emphasis.field === 'status' ? derived.statuses : derived.tags;
   const viewMode = settings.dimension !== '3d' ? settings.dimension : settings.look === 'galaxy' ? 'galaxy' : '3d';
   const map = settings.dimension === 'map';
   const usedPredicates = new Set(derived.model.relations.map((r) => r.predicate));

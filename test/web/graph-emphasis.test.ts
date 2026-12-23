@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { derive } from '../../src/web/app/derived.ts';
 import { PALETTES } from '../../src/web/app/palette.ts';
-import { DEFAULT_GRAPH, type GraphSettings, handToGraph, useStore } from '../../src/web/app/store.ts';
+import { DEFAULT_GRAPH, type GraphSettings, handToGraph, readGraph, useStore } from '../../src/web/app/store.ts';
 import { buildGraph } from '../../src/web/views/graph/build.ts';
 import { computeVisible, edgeColor, focusOf, nodeLook, withHover } from '../../src/web/views/graph/style.ts';
 import { link, webModel, webPage } from './model.ts';
@@ -99,5 +99,24 @@ describe('handToGraph', () => {
   it('sets the focus depth it is asked for', () => {
     handToGraph({ focusDepth: 1 });
     expect(useStore.getState()).toMatchObject({ view: 'graph', highlight: null, timeCursor: null, graph: { focusDepth: 1 } });
+  });
+});
+
+describe('readGraph', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const saved = (graph: object): GraphSettings => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(graph) });
+    return readGraph();
+  };
+
+  it('drops a saved highlight on a field that no longer exists, and keeps the other settings', () => {
+    expect(saved({ dimension: 'map', emphasis: { field: 'domain', value: null } })).toEqual({ ...DEFAULT_GRAPH, dimension: 'map' });
+  });
+
+  it('keeps a saved highlight field that exists', () => {
+    expect(saved({ emphasis: { field: 'status', value: null } }).emphasis.field).toBe('status');
   });
 });

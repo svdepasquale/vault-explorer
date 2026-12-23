@@ -84,7 +84,6 @@ export default function OverviewView() {
         .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label)),
     [stats, palette],
   );
-  const domainRows = useMemo(() => counted(derived?.domains ?? []), [derived]);
   const statusRows = useMemo(() => counted(derived?.statuses ?? []), [derived]);
   const tagRows = useMemo(() => counted((derived?.tags ?? []).slice(0, TOP_TAGS)), [derived]);
   const predicateRows = useMemo<PredicateRow[]>(
@@ -138,7 +137,7 @@ export default function OverviewView() {
           <h2 id="overview-composition" className="overview-section-title">
             Composition
           </h2>
-          <div className="overview-grid overview-grid-3">
+          <div className="overview-grid overview-grid-2">
             <ChartCard
               title="Pages by kind"
               subtitle="Folder and frontmatter type; the dot is the kind's color on the graph"
@@ -162,32 +161,6 @@ export default function OverviewView() {
                   labelHeader="Kind"
                   valueHeader="Pages"
                   columns={[{ header: 'Share', cell: (r) => share(r.value, pages) }]}
-                />
-              }
-            />
-            <ChartCard
-              title="Pages by domain"
-              subtitle={stats.noDomain ? `${formatNumber(stats.noDomain)} of ${formatNumber(pages)} pages have no domain` : undefined}
-              chart={
-                domainRows.length ? (
-                  <HBarChart
-                    rows={domainRows}
-                    fill={palette.accent}
-                    ariaLabel="Pages by domain"
-                    tooltip={pagesTip('domain')}
-                    onPick={(r) => emphasize('domain', r.key)}
-                  />
-                ) : (
-                  <p className="overview-empty">No page sets a domain.</p>
-                )
-              }
-              table={
-                <BarTable
-                  rows={domainRows}
-                  labelHeader="Domain"
-                  valueHeader="Pages"
-                  onPick={(r) => emphasize('domain', r.key)}
-                  pickTitle={EMPHASIS_HINT}
                 />
               }
             />

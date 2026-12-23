@@ -51,7 +51,6 @@ export interface OverviewStats {
   bytes: number;
   words: number;
   medianBytes: number;
-  noDomain: number;
   noStatus: number;
   predicates: PredicateStat[];
   mostLinked: PageMetric[];
@@ -178,7 +177,6 @@ export function computeStats(derived: Derived): OverviewStats {
     bytes: pages.reduce((sum, p) => sum + p.bytes, 0),
     words: pages.reduce((sum, p) => sum + p.words, 0),
     medianBytes: median(pages.map((p) => p.bytes)),
-    noDomain: pages.filter((p) => !p.domain).length,
     noStatus: pages.filter((p) => !p.status).length,
     predicates: predicateStats(derived),
     mostLinked,
